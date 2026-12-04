@@ -1,0 +1,349 @@
+{
+  "ingredients": {
+    "chicken": {
+      "fr": "Poulet",
+      "es": "Pollo",
+      "prices": [
+        9,
+        7.8
+      ],
+      "unit": "kg"
+    },
+    "beef": {
+      "fr": "Bœuf",
+      "es": "Res",
+      "prices": [
+        12,
+        11
+      ],
+      "unit": "kg"
+    },
+    "pork": {
+      "fr": "Porc",
+      "es": "Cerdo",
+      "prices": [
+        7,
+        6
+      ],
+      "unit": "kg"
+    },
+    "lentils": {
+      "fr": "Lentilles",
+      "es": "Lentejas",
+      "prices": [
+        3,
+        3.2
+      ],
+      "unit": "kg"
+    },
+    "fish": {
+      "fr": "Poisson",
+      "es": "Pescado",
+      "prices": [
+        13,
+        14
+      ],
+      "unit": "kg"
+    },
+    "rice": {
+      "fr": "Riz",
+      "es": "Arroz",
+      "prices": [
+        2,
+        2.2
+      ],
+      "unit": "kg"
+    },
+    "veg": {
+      "fr": "Légumes",
+      "es": "Verduras",
+      "prices": [
+        4,
+        3.5
+      ],
+      "unit": "kg"
+    }
+  },
+  "recipes": [
+    {
+      "id": "REC-001",
+      "fr": "Poulet aux légumes",
+      "es": "Pollo con verduras",
+      "protein": "chicken",
+      "servings": 100,
+      "ingredients": {
+        "chicken": 12,
+        "rice": 6,
+        "veg": 8
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-002",
+      "fr": "Poulet façon mijoté",
+      "es": "Pollo guisado",
+      "protein": "chicken",
+      "servings": 100,
+      "ingredients": {
+        "chicken": 13,
+        "rice": 7,
+        "veg": 9
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-003",
+      "fr": "Poulet avec riz",
+      "es": "Pollo con arroz",
+      "protein": "chicken",
+      "servings": 100,
+      "ingredients": {
+        "chicken": 14,
+        "rice": 6,
+        "veg": 10
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-004",
+      "fr": "Poulet style maison",
+      "es": "Pollo estilo casero",
+      "protein": "chicken",
+      "servings": 100,
+      "ingredients": {
+        "chicken": 15,
+        "rice": 7,
+        "veg": 11
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-005",
+      "fr": "Bœuf aux légumes",
+      "es": "Res con verduras",
+      "protein": "beef",
+      "servings": 100,
+      "ingredients": {
+        "beef": 12,
+        "rice": 6,
+        "veg": 8
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-006",
+      "fr": "Bœuf façon mijoté",
+      "es": "Res guisado",
+      "protein": "beef",
+      "servings": 100,
+      "ingredients": {
+        "beef": 13,
+        "rice": 7,
+        "veg": 9
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-007",
+      "fr": "Bœuf avec riz",
+      "es": "Res con arroz",
+      "protein": "beef",
+      "servings": 100,
+      "ingredients": {
+        "beef": 14,
+        "rice": 6,
+        "veg": 10
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-008",
+      "fr": "Bœuf style maison",
+      "es": "Res estilo casero",
+      "protein": "beef",
+      "servings": 100,
+      "ingredients": {
+        "beef": 15,
+        "rice": 7,
+        "veg": 11
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-009",
+      "fr": "Porc aux légumes",
+      "es": "Cerdo con verduras",
+      "protein": "pork",
+      "servings": 100,
+      "ingredients": {
+        "pork": 12,
+        "rice": 6,
+        "veg": 8
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-010",
+      "fr": "Porc façon mijoté",
+      "es": "Cerdo guisado",
+      "protein": "pork",
+      "servings": 100,
+      "ingredients": {
+        "pork": 13,
+        "rice": 7,
+        "veg": 9
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-011",
+      "fr": "Porc avec riz",
+      "es": "Cerdo con arroz",
+      "protein": "pork",
+      "servings": 100,
+      "ingredients": {
+        "pork": 14,
+        "rice": 6,
+        "veg": 10
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-012",
+      "fr": "Porc style maison",
+      "es": "Cerdo estilo casero",
+      "protein": "pork",
+      "servings": 100,
+      "ingredients": {
+        "pork": 15,
+        "rice": 7,
+        "veg": 11
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-013",
+      "fr": "Lentilles aux légumes",
+      "es": "Lentejas con verduras",
+      "protein": "lentils",
+      "servings": 100,
+      "ingredients": {
+        "lentils": 12,
+        "rice": 6,
+        "veg": 8
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-014",
+      "fr": "Lentilles façon mijoté",
+      "es": "Lentejas guisadas",
+      "protein": "lentils",
+      "servings": 100,
+      "ingredients": {
+        "lentils": 13,
+        "rice": 7,
+        "veg": 9
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-015",
+      "fr": "Lentilles avec riz",
+      "es": "Lentejas con arroz",
+      "protein": "lentils",
+      "servings": 100,
+      "ingredients": {
+        "lentils": 14,
+        "rice": 6,
+        "veg": 10
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-016",
+      "fr": "Lentilles style maison",
+      "es": "Lentejas estilo casero",
+      "protein": "lentils",
+      "servings": 100,
+      "ingredients": {
+        "lentils": 15,
+        "rice": 7,
+        "veg": 11
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-017",
+      "fr": "Poisson aux légumes",
+      "es": "Pescado con verduras",
+      "protein": "fish",
+      "servings": 100,
+      "ingredients": {
+        "fish": 12,
+        "rice": 6,
+        "veg": 8
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-018",
+      "fr": "Poisson façon mijoté",
+      "es": "Pescado guisado",
+      "protein": "fish",
+      "servings": 100,
+      "ingredients": {
+        "fish": 13,
+        "rice": 7,
+        "veg": 9
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-019",
+      "fr": "Poisson avec riz",
+      "es": "Pescado con arroz",
+      "protein": "fish",
+      "servings": 100,
+      "ingredients": {
+        "fish": 14,
+        "rice": 6,
+        "veg": 10
+      },
+      "max28": 2,
+      "minDays": 10
+    },
+    {
+      "id": "REC-020",
+      "fr": "Poisson style maison",
+      "es": "Pescado estilo casero",
+      "protein": "fish",
+      "servings": 100,
+      "ingredients": {
+        "fish": 15,
+        "rice": 7,
+        "veg": 11
+      },
+      "max28": 2,
+      "minDays": 10
+    }
+  ]
+}
