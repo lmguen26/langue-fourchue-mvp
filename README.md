@@ -30,3 +30,6 @@ Section Performance : filtre par plan ou historique, engagements de commandes, r
 
 ## V0.9 — Espace partagé
 Mode local conservé; section Partage facultative avec connexion Supabase, lecture et publication explicite d'instantanés gestion et cuisine, rôles owner/chef/cook, RLS et contrôle de révision serveur. Migration SQL et guide dans supabase/. Sauvegarde JSON locale consolidée; aucune restauration automatique ni synchronisation des écritures opérationnelles. Le plan distant est consultable mais non exécutable dans le poste cuisine local. Projet Supabase non provisionné, SQL/RLS non testés en direct, JS syntaxe et garde-fous testés. Démo publique fictive uniquement; Carnets inchangé.
+
+## V0.9.1 — Python + SQLite
+Serveur local sans dépendances externes : `backend/server.py`, guide `backend/SETUP.md`, tests `backend/test_server.py`. Persistance de cinq modules par instantanés versionnés et contrôle optimiste. Mode local et Pages conservés. Code d'accès partagé, HTTP non chiffré, réseau de test uniquement. Pas de migration automatique inter-origines, synchronisation temps réel, authentification individuelle ni transaction atomique inter-modules. Sauvegarde SQLite manuelle intégrée; tests Python fournis à exécuter. Données fictives uniquement.
