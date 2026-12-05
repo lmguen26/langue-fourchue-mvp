@@ -1,10 +1,11 @@
-"""LF 0.9.6.1: trusted local pilot, Python 3.10+, no dependencies."""
+"""LF 0.9.7: trusted local pilot, Python 3.10+, no dependencies."""
 import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from contextlib import closing
 from state_validation import validate
+from recipe_versions import initialize, archive_plan
 
 ROOT = Path(__file__).resolve().parent.parent
 KEYS = {"lf-demo-prices-v04", "lf-v05-rules", "lf-v06-kitchen", "lf-v07-stock", "lf-v08-simulations", "lf-v092-catalog"}
@@ -18,6 +19,7 @@ class Store:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision > 0))")
             db.execute("CREATE TABLE IF NOT EXISTS state_audit (id INTEGER PRIMARY KEY, key TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0), at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(key,revision)) STRICT")
+            initialize(db)
             db.commit()
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -48,6 +50,7 @@ class Store:
             revisions={}
             for c in changes:
                 key=c["key"]; rev=c["expected"]+1
+                if key=="lf-v06-kitchen": archive_plan(db,json.loads(c["value"]).get("plan"))
                 db.execute("INSERT INTO state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,revision=excluded.revision",(key,c["value"],rev))
                 db.execute("INSERT INTO state_audit(key,revision) VALUES(?,?)",(key,rev))
                 revisions[key]=rev
@@ -73,7 +76,7 @@ def handler(store,token,secure=False):
             return hmac.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+token).encode())
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.6.1","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.7","mode":"sqlite"})
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
@@ -133,7 +136,7 @@ def main():
         ctx.minimum_version=ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(a.tls_cert,a.tls_key)
         httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
-    print(f"LF 0.9.6.1: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print(f"LF 0.9.7: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
     print("Pilot only; shared credential, no individual roles.",flush=True)
     try: httpd.serve_forever()
     finally: httpd.server_close()

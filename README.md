@@ -48,3 +48,6 @@ TLS natif optionnel en local et obligatoire hors loopback, jeton réseau persist
 
 ## V0.9.6.1 — Stabilisation SQLite uniquement
 Retrait du partage distant et de sa migration; sauvegarde JSON conservée. Correction du mot réservé DuckDB et test avec données. DuckDB reste facultatif, hors ligne, sans persistance transactionnelle.
+
+## V0.9.7 — Cooklang et historique (candidat)
+Support g/kg avec conversion entière, conservation des sources exactes dans les nouveaux plans et archivage par empreinte SHA-256 dans SQLite. Le catalogue d’unités distingue masse, volume et nombre; seuls g/kg sont activés. Les anciens plans sans source ne sont pas reconstitués. Le parseur officiel, les autres dimensions, sous-recettes, équipements et minuteries restent à intégrer. Retour arrière local sur erreur de mutation stock.
