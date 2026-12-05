@@ -58,6 +58,10 @@ function port(){
   await field("prices").setInputFiles({name:"prices.csv",mimeType:"text/csv",buffer:Buffer.from("date;supplier;ingredient_id;pack_kg;pack_price_cad\n2026-12-01;A;rice;10;12\n2026-12-01;B;rice;25;32\n")});
   await step("importPrices","Prix importés");
   const plan={id:"ci-plan",portions:100,items:Array.from({length:20},(_,i)=>({slot:i,id:"REC-001",fr:"Riz",es:"Arroz",servings:100,ingredients:[{key:"rice",q:5}],steps:{fr:["Cuire"],es:["Cocer"]},sources:{fr:"---\ntitle: Riz\nservings: 100\nrecipe_id: REC-001\nlanguage: fr\n---\n\nCuire @Riz{5%kg}.",es:"---\ntitle: Arroz\nservings: 100\nrecipe_id: REC-001\nlanguage: es\n---\n\nCocer @Arroz{5%kg}."}}))};
+  await field("sourceFr").fill(plan.items[0].sources.fr);
+  await field("sourceEs").fill(plan.items[0].sources.es);
+  await step("validateRecipe","Sources validées");
+  await waitText("recipeResult","rice : 5000 g");
   await field("planFile").setInputFiles({name:"plan.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(plan))});
   await step("publish");await waitText("planInfo","ci-plan");
   await logout();await login("ci-chef");
@@ -69,8 +73,10 @@ function port(){
   await logout();await login("ci-cook");
   assert.equal(await field("admin").isVisible(),false);
   assert.equal(await field("stockPanel").isVisible(),false);
+  assert.equal(await field("recipeValidation").isVisible(),false);
   assert.equal(await field("consume").isVisible(),false);
   const cookHeaders={Authorization:"Bearer "+token};
+  assert.equal((await page.request.post(base+"/api/recipes/validate",{headers:cookHeaders,data:{sources:plan.items[0].sources}})).status(),403);
   assert.equal((await page.request.get(base+"/api/stock",{headers:cookHeaders})).status(),403);
   assert.equal((await page.request.post(base+"/api/batches/consume",{headers:cookHeaders,data:{}})).status(),403);
   await step("start");await waitText("batchInfo","En cours");
