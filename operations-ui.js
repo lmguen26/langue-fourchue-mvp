@@ -25,7 +25,7 @@ function renderBatch(){
 }
 function render(){
  $("identity").textContent=session.username+" · "+session.role;
- $("stockPanel").hidden=!privileged();$("planPanel").hidden=!privileged();$("admin").hidden=!manager();
+ $("recipeValidation").hidden=!privileged();$("stockPanel").hidden=!privileged();$("planPanel").hidden=!privileged();$("admin").hidden=!manager();
  const p=kitchen.plan;
  options("slot",(p?.items||[]).map((x,i)=>[i,(i+1)+" · "+(x.fr||x.id)+" / "+(x.es||x.id)]));
  if(p)$("target").value=p.portions;
@@ -43,7 +43,7 @@ async function refresh(){
  if(manager()){const rows=await api("/api/state");pr=rows["lf-demo-prices-v04"]?.revision||0;const users=await api("/api/admin/users");$("users").textContent=users.map(u=>u.username+" · "+u.role+" · "+(u.active?"actif":"inactif")).join("\n")}
  render();
 }
-function clearSession(){session=null;pending=null;kitchen={};stock={};kr=sr=pr=0;for(const form of document.querySelectorAll("form"))form.reset();for(const el of document.querySelectorAll("#workspace input")){if(el.type==="checkbox")el.checked=false;else el.value=""}for(const id of ["slot","ingredients","orderId"])$(id).replaceChildren();$("workspace").hidden=true;$("login").hidden=false;for(const id of ["identity","instructions","balances","users","auditLog","batchInfo","planInfo"])$(id).textContent="";}
+function clearSession(){session=null;pending=null;kitchen={};stock={};kr=sr=pr=0;for(const form of document.querySelectorAll("form"))form.reset();for(const el of document.querySelectorAll("#workspace input,#workspace textarea")){if(el.type==="checkbox")el.checked=false;else el.value=""}for(const id of ["slot","ingredients","orderId"])$(id).replaceChildren();$("workspace").hidden=true;$("login").hidden=false;for(const id of ["identity","instructions","balances","users","auditLog","batchInfo","planInfo","recipeResult"])$(id).textContent="";}
 function action(fn){return async e=>{e?.preventDefault();if(busy)return;busy=true;status("");try{await fn()}catch(err){if(err.status===401)clearSession();status(err.message)}finally{busy=false}}}
 async function command(path,data){
  const signature=JSON.stringify([path,data]);
@@ -68,3 +68,15 @@ $("publish").onclick=action(async()=>{const file=$("planFile").files[0];if(!file
 $("userForm").onsubmit=action(async()=>{const password=$("newPassword").value;$("newPassword").value="";await api("/api/admin/users",{username:$("newUser").value,password,role:$("role").value});await refresh();status("Compte créé / Usuario creado")});
 $("importPrices").onclick=action(async()=>{const f=$("prices").files[0];if(!f)throw Error("CSV requis / CSV requerido");await api("/api/state",{key:"lf-demo-prices-v04",expected:pr,value:await f.text()});await refresh();status("Prix importés / Precios importados")});
 $("audit").onclick=action(async()=>{$("auditLog").textContent=(await api("/api/audit")).map(r=>r.created_at+" · "+r.actor+" · "+r.action).join("\n")});
+
+$("validateRecipe").onclick=action(async()=>{
+ $("recipeResult").textContent="";
+ const file=$("subrecipeFile").files[0];
+ const data=await api("/api/recipes/validate",{sources:{fr:$("sourceFr").value,es:$("sourceEs").value},subrecipes:file?JSON.parse(await file.text()):{}});
+ $("recipeResult").textContent=[data.parsed.fr.title+" / "+data.parsed.es.title,
+ "Portions / Porciones: "+data.parsed.fr.servings,
+ ...data.totals.map(x=>x.key+" : "+x.amount+" "+x.unit),
+ "Sous-recettes / Subrecetas: "+data.dependencies.join(", "),
+ data.operational_supported?"Compatible stock kg / Compatible inventario kg":"Analyse seulement / Solo análisis"].join("\n");
+ status("Sources validées / Fuentes validadas");
+});
