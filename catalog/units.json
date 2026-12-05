@@ -1,0 +1,44 @@
+{
+  "version": "0.9.7",
+  "units": [
+    {
+      "id": "g",
+      "dimension": "mass",
+      "base": "g",
+      "factor": 1,
+      "enabled": true
+    },
+    {
+      "id": "kg",
+      "dimension": "mass",
+      "base": "g",
+      "factor": 1000,
+      "enabled": true
+    },
+    {
+      "id": "ml",
+      "dimension": "volume",
+      "base": "ml",
+      "factor": 1,
+      "enabled": false
+    },
+    {
+      "id": "l",
+      "dimension": "volume",
+      "base": "ml",
+      "factor": 1000,
+      "enabled": false
+    },
+    {
+      "id": "un",
+      "dimension": "count",
+      "base": "un",
+      "factor": 1,
+      "enabled": false
+    }
+  ],
+  "rules": [
+    "No cross-dimension conversion without verified ingredient mapping",
+    "Disabled dimensions rejected"
+  ]
+}

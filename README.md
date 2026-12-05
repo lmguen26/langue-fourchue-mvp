@@ -28,8 +28,35 @@ Section Stocks : inventaire calculé depuis un journal de mouvements, initialisa
 ## V0.8 — Intelligence d'affaires
 Section Performance : filtre par plan ou historique, engagements de commandes, réceptions valorisées au prix de commande, solde ouvert, taux de livraison des lignes clôturées plafonné par ligne, portions cibles et produites, coût théorique des lots, consommation imputée, pertes et valorisation indicative du stock. Ventilation par fournisseur et recette. Prix de référence = meilleures offres de la date sélectionnée dans Prix; valeurs partielles signalées si prix manquants. Stocks globaux et pertes manuelles sans attribution à un plan. Comparaison des scénarios courants et sauvegarde manuelle des simulations dans localStorage; export JSON du rapport. Aucun rapprochement de factures, prix de vente, marge, coût réel comptable, synchronisation ou authentification. Tests unitaires JS : 70 CAD commandés, 48 reçus valorisés, 18 ouverts, 34 en stock, 145/150 portions, 18 coût théorique, 90 % de livraison clôturée, filtre et prix manquants. Déploiement Pages et tests Safari à confirmer. Carnets inchangé.
 
-## V0.9 — Espace partagé
-Mode local conservé; section Partage facultative avec connexion Supabase, lecture et publication explicite d'instantanés gestion et cuisine, rôles owner/chef/cook, RLS et contrôle de révision serveur. Migration SQL et guide dans supabase/. Sauvegarde JSON locale consolidée; aucune restauration automatique ni synchronisation des écritures opérationnelles. Le plan distant est consultable mais non exécutable dans le poste cuisine local. Projet Supabase non provisionné, SQL/RLS non testés en direct, JS syntaxe et garde-fous testés. Démo publique fictive uniquement; Carnets inchangé.
+## V0.9 — Sauvegarde locale
+Export JSON consolidé des modules. Le partage distant historique a été retiré de la version actuelle.
 
 ## V0.9.1 — Python + SQLite
 Serveur local sans dépendances externes : `backend/server.py`, guide `backend/SETUP.md`, tests `backend/test_server.py`. Persistance de cinq modules par instantanés versionnés et contrôle optimiste. Mode local et Pages conservés. Code d'accès partagé, HTTP non chiffré, réseau de test uniquement. Pas de migration automatique inter-origines, synchronisation temps réel, authentification individuelle ni transaction atomique inter-modules. Sauvegarde SQLite manuelle intégrée; tests Python fournis à exécuter. Données fictives uniquement.
+
+## V0.9.2.1 — Cooklang-first (candidat)
+Les documents Cooklang FR/ES sont désormais la source des recettes éditées; le formulaire historique génère uniquement un brouillon. Les quantités sont extraites par occurrence (grammes entiers) et agrégées par ingrédient. L'export .cook conserve la source exacte et ses portions de référence. Les anciennes recettes JSON sont lues via le générateur historique, sans réécriture automatique. Le profil LF reste volontairement limité aux métadonnées scalaires et ingrédients kg; sections, équipements, minuteries, sous-recettes et volumes ne sont pas pris en charge et ne doivent pas être utilisés pour la production. Aucun parseur officiel complet intégré. Export JSON de l'index relationnel, import SQLite indépendant et catalogue de métadonnées. Les documents édités sont conservés dans la clé historique lf-v092-catalog, sans publication GitHub. Le serveur et les autres modules conservent leur fonctionnement par instantanés; pas de synchronisation transactionnelle inter-modules. Tests à exécuter avant fusion. Données fictives uniquement.
+
+## V0.9.4 — Catalogue et transactions (candidat)
+Validation serveur des enveloppes, prix CSV et mouvements de stock; journal des révisions STRICT et API atomique de plusieurs modules. Les anciennes clés restent compatibles. Le catalogue des contrats est dans catalog/state_contracts.json. Les écritures ordinaires restent par module; l'API batch est disponible aux clients, sans garantie d'atomicité de tous les workflows UI. Tests à exécuter. Aucun parseur Cooklang complet ni validation exhaustive des relations opérationnelles.
+
+## V0.9.5 — DuckDB analytique (candidat)
+Module hors ligne analytics/report.py, dépendance optionnelle DuckDB, exports CSV/Parquet des offres, tendances, stocks, simulations et coût théorique par recette si index fourni. Lecture d'une sauvegarde SQLite, aucun changement opérationnel. L'initialisation de la base centrale utilise désormais l'API atomique batch. Tests non exécutés.
+
+## V0.9.6 — Déploiement et administration (candidat)
+TLS natif optionnel en local et obligatoire hors loopback, jeton réseau persistant, restrictions de fichiers statiques, en-têtes de sécurité et CLI de vérification/sauvegarde/restauration vers nouveau fichier. Guide docs/DEPLOYMENT.md. Pas d'authentification individuelle ni de durcissement production complet; tests non exécutés, pilote privé uniquement.
+
+## V0.9.6.1 — Stabilisation SQLite uniquement
+Retrait du partage distant et de sa migration; sauvegarde JSON conservée. Correction du mot réservé DuckDB et test avec données. DuckDB reste facultatif, hors ligne, sans persistance transactionnelle.
+
+## V0.9.7 — Cooklang et historique (candidat)
+Support g/kg avec conversion entière, conservation des sources exactes dans les nouveaux plans et archivage par empreinte SHA-256 dans SQLite. Le catalogue d’unités distingue masse, volume et nombre; seuls g/kg sont activés. Les anciens plans sans source ne sont pas reconstitués. Le parseur officiel, les autres dimensions, sous-recettes, équipements et minuteries restent à intégrer. Retour arrière local sur erreur de mutation stock.
+
+## V0.9.8 — Réception serveur (candidat)
+Commande de réception SQLite atomique et idempotente avec contrôle de révision. L’interface connectée utilise cette API; les autres commandes restent historiques. Tests syntaxe JS et 20 paires Cooklang en CI; pas de tests navigateur complets ni de comptes individuels. Ne pas traiter cette version comme prête pour production.
+
+## V0.9.9 — Exploitation locale (candidat)
+Lanceur local sans dépendances, diagnostic SQLite authentifié et script de sauvegardes vérifiées avec rétention. La planification quotidienne doit être configurée dans le système d’exploitation; aucun service auto-installé. Les comptes individuels et la validation intégrale des workflows restent nécessaires. Voir docs/OPERATIONS.md.
+
+### Contrôle de publication
+Un test navigateur Chromium couvre le chargement du catalogue, l'éditeur et l'initialisation SQLite. Il ne remplace pas les essais de production, de concurrence ni sur iPad.

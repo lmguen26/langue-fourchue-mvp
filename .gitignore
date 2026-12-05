@@ -1,0 +1,13 @@
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.duckdb
+__pycache__/
+.env
+
+*.pem
+*.key
+*.p12
+*.parquet
+reports/
+rapports/

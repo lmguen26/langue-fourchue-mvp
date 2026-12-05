@@ -1,0 +1,45 @@
+{
+  "version": "0.9.4",
+  "canonical_recipe": "Cooklang source",
+  "storage": {
+    "state": {
+      "key": {
+        "type": "TEXT",
+        "primary_key": true
+      },
+      "value": {
+        "type": "TEXT",
+        "encoding": "JSON or supplier CSV"
+      },
+      "revision": {
+        "type": "INTEGER",
+        "minimum": 1
+      }
+    },
+    "state_audit": {
+      "id": {
+        "type": "INTEGER",
+        "primary_key": true
+      },
+      "key": {
+        "type": "TEXT"
+      },
+      "revision": {
+        "type": "INTEGER"
+      },
+      "at": {
+        "type": "TEXT",
+        "format": "SQLite UTC timestamp"
+      }
+    }
+  },
+  "contracts": {
+    "prices": "CSV date;supplier;ingredient_id;pack_kg;pack_price_cad",
+    "catalog": "ingredients object, recipes object, suppliers array",
+    "stock": "moves and orders arrays; nonnegative running balance",
+    "rules": "object",
+    "kitchen": "object",
+    "simulations": "array"
+  },
+  "transaction": "POST /api/state/batch, compare all revisions before any write"
+}

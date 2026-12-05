@@ -1,7 +1,24 @@
-# V0.9.1 — Serveur local SQLite (pilote fictif)
-Prérequis : Python 3.10+, copie ZIP extraite du dépôt. Aucune installation pip.
-Windows : ouvrir PowerShell dans le dossier du projet, exécuter `py -3 backend/server.py`. macOS/Linux : `python3 backend/server.py`.
-Ouvrir http://127.0.0.1:8765, onglet SQLite, copier le code affiché dans le terminal. Si la base est vide, utiliser Publier les données de cet appareil. Pour migrer des données GitHub Pages, noter que le stockage est propre à chaque origine : le bouton ne récupère pas automatiquement les données du site public. Exporter leur sauvegarde séparément; restauration/import inter-origines à développer.
-Pour un essai sur iPad sur réseau de confiance, lancer avec --host 0.0.0.0, ouvrir http://IP_LOCALE_DU_PC:8765. Pare-feu limité au LAN de test. HTTP non chiffré, code partagé sans rôles : données fictives seulement. Ne pas exposer Internet, ne pas utiliser en production. Les appareils rechargent explicitement les données centrales; pas de push temps réel.
-Sauvegardes : `python3 backend/server.py --backup /chemin/nouveau-fichier.sqlite` (Windows : py -3). Base par défaut ~/.langue-fourchue/pilot.sqlite, hors dépôt. Restaurer uniquement serveur arrêté, après copie de sécurité, via un nouveau fichier DB et --db. Ne jamais copier seulement le fichier actif WAL. Pas de sauvegardes planifiées ni de restauration graphique pour le moment.
-Conflits : chaque clé a une révision; écritures concurrentes obsolètes rejetées HTTP 409. Le client bloque alors toute publication, mais conserve ses modifications locales; exporter avant rechargement. Pas de fusion, pas de transaction atomique entre modules, pas de garantie de synchronisation en cas de fermeture immédiate du navigateur. Les changements non sauvegardés ne sont pas des transactions confirmées. Pas d'authentification individuelle, de chiffrement réseau ni d'audit. Le serveur HTTP standard est destiné au développement.
+# V0.9.6 — déploiement local sécurisé (candidat)
+## Poste unique
+Python 3.10+ avec SQLite 3.37+. Depuis le dépôt, `python backend/server.py`. Le serveur écoute sur 127.0.0.1 uniquement par défaut. Le code temporaire est affiché seulement si aucune variable LF_PILOT_TOKEN n'est définie. Ne pas utiliser de données réelles avant validation complète.
+## Réseau privé
+Créer un certificat TLS valide pour le nom utilisé par les clients, avec une autorité approuvée sur leurs appareils. Ne pas contourner les alertes de certificat. Générer un secret avec `python -c "import secrets; print(secrets.token_urlsafe(32))"`, le placer dans LF_PILOT_TOKEN via le gestionnaire de secrets ou l'environnement protégé. Lancer :
+```sh
+python backend/server.py --host 0.0.0.0 --tls-cert /private/cert.pem --tls-key /private/key.pem
+```
+Limiter le pare-feu aux appareils autorisés; ne pas exposer Internet. Le serveur refuse les interfaces non-loopback sans TLS. Pas de proxy inverse configuré. HTTP standard Python reste un serveur pilote; aucune protection complète contre les abus réseau, pas de rôles individuels ni sessions.
+## Administration
+```sh
+python backend/admin.py verify /private/pilot.sqlite
+python backend/admin.py backup /private/pilot.sqlite /private/backup-2026-12-05.sqlite
+python backend/admin.py restore /private/backup-2026-12-05.sqlite /private/restored.sqlite
+python backend/server.py --db /private/restored.sqlite
+```
+Restaurer vers un nouveau fichier, arrêter l'ancien serveur avant bascule. Les sauvegardes ne sont pas chiffrées; utiliser un volume protégé, prévoir copies hors machine et essais de restauration. Ne jamais committer de données privées. Automatisation des sauvegardes à configurer via le planificateur du système.
+## Validation
+```sh
+python -m unittest discover -s backend -p 'test_*.py'
+python -m pip install -r analytics/requirements.txt
+python -m unittest discover -s analytics -p 'test_*.py'
+```
+Tester Safari/iPad, TLS, refus de jeton invalide, conflits, restauration et intégrité des recettes. Aucun déploiement réel ni test de sécurité complet effectué.

@@ -1,9 +1,12 @@
-"""LF 0.9.2: trusted local pilot, Python 3.10+, no dependencies."""
-import argparse, json, os, sqlite3, hmac, secrets
+"""LF 0.9.9: trusted local pilot, Python 3.10+, no dependencies."""
+import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from contextlib import closing
+from state_validation import validate
+from recipe_versions import initialize, archive_plan
+from operations import receipt
 
 ROOT = Path(__file__).resolve().parent.parent
 KEYS = {"lf-demo-prices-v04", "lf-v05-rules", "lf-v06-kitchen", "lf-v07-stock", "lf-v08-simulations", "lf-v092-catalog"}
@@ -16,40 +19,72 @@ class Store:
         with closing(self.connect()) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision > 0))")
+            db.execute("CREATE TABLE IF NOT EXISTS state_audit (id INTEGER PRIMARY KEY, key TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0), at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(key,revision)) STRICT")
+            initialize(db)
             db.commit()
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
         db.execute("PRAGMA busy_timeout=10000")
+        db.execute("PRAGMA foreign_keys=ON")
         return db
     def read(self):
         with closing(self.connect()) as db:
             return {k: {"value":v,"revision":r} for k,v,r in db.execute("SELECT key,value,revision FROM state")}
     def write(self,key,value,expected):
-        if key not in KEYS or not isinstance(value,str) or type(expected) is not int or expected < 0:
-            raise ValueError("Invalid state")
-        if len(value.encode()) > MAX_BODY: raise ValueError("Too large")
-        if key != "lf-demo-prices-v04":
-            obj=json.loads(value)
-            if not isinstance(obj,list if key=="lf-v08-simulations" else dict): raise ValueError("Invalid JSON type")
-        with closing(self.connect()) as db:
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                row=db.execute("SELECT revision FROM state WHERE key=?",(key,)).fetchone()
-                current=row[0] if row else 0
-                if current != expected: return None
-                rev=current+1
-                db.execute("INSERT INTO state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, revision=excluded.revision",(key,value,rev))
-                return rev
+        result=self.write_many([{"key":key,"value":value,"expected":expected}])
+        return None if result is None else result[key]
+    def write_many(self, changes):
+        if not isinstance(changes,list) or not 1<=len(changes)<=len(KEYS): raise ValueError("Invalid batch")
+        seen=set()
+        for c in changes:
+            if not isinstance(c,dict): raise ValueError("Invalid change")
+            key,value,expected=c["key"],c["value"],c["expected"]
+            if key not in KEYS or key in seen or not isinstance(value,str) or type(expected) is not int or expected<0: raise ValueError("Invalid state")
+            if len(value.encode())>MAX_BODY: raise ValueError("Too large")
+            validate(key,value)
+            seen.add(key)
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            for c in changes:
+                row=db.execute("SELECT revision FROM state WHERE key=?",(c["key"],)).fetchone()
+                if (row[0] if row else 0)!=c["expected"]: return None
+            revisions={}
+            for c in changes:
+                key=c["key"]; rev=c["expected"]+1
+                if key=="lf-v06-kitchen": archive_plan(db,json.loads(c["value"]).get("plan"))
+                db.execute("INSERT INTO state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,revision=excluded.revision",(key,c["value"],rev))
+                db.execute("INSERT INTO state_audit(key,revision) VALUES(?,?)",(key,rev))
+                revisions[key]=rev
+            return revisions
+    def receive(self, data):
+        key="lf-v07-stock"
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT value,revision FROM state WHERE key=?",(key,)).fetchone()
+            if not row: raise ValueError("Initialize stock first")
+            stock=json.loads(row[0])
+            changed=receipt(stock,data["order_id"],data["amount"],data["close"],data["request_id"])
+            if not changed: return {"value":row[0],"revision":row[1]}
+            if type(data["expected"]) is not int or data["expected"]!=row[1]: return None
+            value=json.dumps(stock,ensure_ascii=False,allow_nan=False)
+            validate(key,value)
+            rev=row[1]+1
+            db.execute("UPDATE state SET value=?,revision=? WHERE key=?",(value,rev,key))
+            db.execute("INSERT INTO state_audit(key,revision) VALUES(?,?)",(key,rev))
+            return {"value":value,"revision":rev}
     def backup(self,destination):
         with closing(self.connect()) as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
 
-def handler(store,token):
+def handler(store,token,secure=False):
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self,*a,**kw): super().__init__(*a,directory=str(ROOT),**kw)
         def end_headers(self):
             self.send_header("Cache-Control","no-store")
             self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("Content-Security-Policy","frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
             super().end_headers()
         def reply(self,status,data):
             raw=json.dumps(data,ensure_ascii=False).encode()
@@ -58,24 +93,42 @@ def handler(store,token):
             return hmac.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+token).encode())
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.2","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.9","mode":"sqlite"})
+            if path=="/api/admin/status":
+                if not self.authorized(): return self.reply(401,{"error":"Access denied"})
+                with closing(store.connect()) as db:
+                    integrity=db.execute("PRAGMA quick_check").fetchall()
+                    foreign=db.execute("PRAGMA foreign_key_check").fetchall()
+                    revisions=dict(db.execute("SELECT key,revision FROM state"))
+                    archived=db.execute("SELECT count(*) FROM recipe_versions").fetchone()[0]
+                return self.reply(200,{"integrity":integrity==[("ok",)] and not foreign,"revisions":revisions,"recipe_versions":archived,"sqlite_version":sqlite3.sqlite_version})
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
-            if path=="/": self.path="/index.html"
-            elif path not in ("/index.html","/catalog-editor.js") and not (path.startswith("/cookbook/") and path.endswith(".cook") and ".." not in path and "%" not in path and "\\" not in path):
+            if path=="/": path="/index.html"
+            if path not in ("/index.html","/catalog-editor.js") and not re.fullmatch(r"/cookbook/(fr|es)/REC-[A-Za-z0-9-]+\.cook",path):
                 return self.reply(404,{"error":"Not found"})
+            target=(ROOT/path.lstrip("/")).resolve()
+            if not target.is_relative_to(ROOT) or not target.is_file(): return self.reply(404,{"error":"Not found"})
+            self.path=path
             return super().do_GET()
         def do_HEAD(self): self.reply(405,{"error":"Not supported"})
         def do_POST(self):
-            if urlsplit(self.path).path!="/api/state": return self.reply(404,{"error":"Not found"})
+            path=urlsplit(self.path).path
+            if path not in ("/api/state","/api/state/batch","/api/receipts"): return self.reply(404,{"error":"Not found"})
             if not self.authorized(): return self.reply(401,{"error":"Access denied"})
             origin=self.headers.get("Origin")
-            if origin and origin!="http://"+self.headers.get("Host",""): return self.reply(403,{"error":"Origin denied"})
+            if origin and origin!=("https://" if secure else "http://")+self.headers.get("Host",""): return self.reply(403,{"error":"Origin denied"})
             try:
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=MAX_BODY: return self.reply(413,{"error":"Size limit"})
                 data=json.loads(self.rfile.read(n))
+                if path=="/api/receipts":
+                    result=store.receive(data)
+                    return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else result)
+                if path=="/api/state/batch":
+                    result=store.write_many(data["changes"])
+                    return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else {"revisions":result})
                 rev=store.write(data["key"],data["value"],data["expected"])
                 return self.reply(409 if rev is None else 200,{"error":"Revision conflict; reload" } if rev is None else {"revision":rev})
             except (ValueError,KeyError,TypeError): return self.reply(400,{"error":"Invalid payload"})
@@ -87,16 +140,32 @@ def main():
     p.add_argument("--host",default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--db",default=str(Path.home()/".langue-fourchue"/"pilot.sqlite"))
+    p.add_argument("--tls-cert",type=Path)
+    p.add_argument("--tls-key",type=Path)
     p.add_argument("--backup",help="Write consistent SQLite backup to new file and exit")
-    a=p.parse_args(); store=Store(a.db)
+    a=p.parse_args()
+    if bool(a.tls_cert)!=bool(a.tls_key): p.error("Supply both TLS certificate and key")
+    if not a.backup and a.host not in ("127.0.0.1","localhost") and not a.tls_cert: p.error("Non-loopback binding requires TLS")
+    store=Store(a.db)
     if a.backup:
         dst=Path(a.backup)
         if dst.exists(): p.error("Backup destination must not exist")
         store.backup(dst); print("Backup:",dst); return
-    token=os.environ.get("LF_PILOT_TOKEN") or secrets.token_urlsafe(24)
-    if len(token)<20: p.error("LF_PILOT_TOKEN must have at least 20 characters")
-    print(f"LF 0.9.2: http://{a.host}:{a.port}",flush=True)
-    print("Pilot access code:",token,flush=True)
-    print("Fictitious data only. Trusted network; HTTP is not encrypted.",flush=True)
-    ThreadingHTTPServer((a.host,a.port),handler(store,token)).serve_forever()
+    token=os.environ.get("LF_PILOT_TOKEN")
+    if not token:
+        if a.host not in ("127.0.0.1","localhost"): p.error("Set persistent LF_PILOT_TOKEN for network access")
+        token=secrets.token_urlsafe(24)
+        print("Temporary local pilot access code:",token,flush=True)
+    if len(token)<32: p.error("LF_PILOT_TOKEN must have at least 32 characters")
+    secure=bool(a.tls_cert)
+    httpd=ThreadingHTTPServer((a.host,a.port),handler(store,token,secure))
+    if secure:
+        ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version=ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(a.tls_cert,a.tls_key)
+        httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
+    print(f"LF 0.9.9: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print("Pilot only; shared credential, no individual roles.",flush=True)
+    try: httpd.serve_forever()
+    finally: httpd.server_close()
 if __name__=="__main__": main()
