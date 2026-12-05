@@ -47,8 +47,9 @@ function port(){
   const field=id=>page.locator("#"+id);
   const waitText=async(id,text)=>page.waitForFunction(([id,text])=>document.getElementById(id).textContent.includes(text),[id,text]);
   const step=async(id,text="Transaction confirmée")=>{await field(id).click();await waitText("status",text)};
-  const login=async(name)=>{await field("username").fill(name);await field("password").fill(password);await page.locator("#loginForm button").click();await waitText("status","Connecté");assert.equal(await field("workspace").isVisible(),true)};
-  const logout=async()=>{await step("logout","Déconnecté");assert.equal(await field("workspace").isVisible(),false);assert.equal(await field("instructions").textContent(),"")};
+  let token;
+  const login=async(name)=>{await field("username").fill(name);await field("password").fill(password);const response=page.waitForResponse(r=>r.url()===base+"/api/auth/login"&&r.request().method()==="POST");await page.locator("#loginForm button").click();const r=await response;assert.equal(r.status(),200);token=(await r.json()).token;await waitText("status","Connecté");assert.equal(await field("workspace").isVisible(),true)};
+  const logout=async()=>{await step("logout","Déconnecté");assert.equal(await field("workspace").isVisible(),false);assert.equal(await field("instructions").textContent(),"");assert.equal((await page.request.get(base+"/api/kitchen",{headers:{Authorization:"Bearer "+token}})).status(),401)};
   const createUser=async(name,role)=>{await field("newUser").fill(name);await field("newPassword").fill(password);await field("role").selectOption(role);await page.locator("#userForm button").click();await waitText("users",name);await waitText("status","Compte créé")};
   await page.goto(base);
   await login("ci-manager");
@@ -69,6 +70,9 @@ function port(){
   assert.equal(await field("admin").isVisible(),false);
   assert.equal(await field("stockPanel").isVisible(),false);
   assert.equal(await field("consume").isVisible(),false);
+  const cookHeaders={Authorization:"Bearer "+token};
+  assert.equal((await page.request.get(base+"/api/stock",{headers:cookHeaders})).status(),403);
+  assert.equal((await page.request.post(base+"/api/batches/consume",{headers:cookHeaders,data:{}})).status(),403);
   await step("start");await waitText("batchInfo","En cours");
   await field("actual").fill("95");await step("close");await waitText("batchInfo","Clôturé");
   await logout();await login("ci-chef");
@@ -78,9 +82,6 @@ function port(){
   await field("audit").click();await waitText("auditLog","consume");
   const log=await field("auditLog").textContent();
   for(const expected of ["ci-manager · publish","ci-chef · order","ci-chef · receipt","ci-cook · start","ci-cook · close","ci-chef · consume"])assert.ok(log.includes(expected),expected);
-  const r=await page.request.post(base+"/api/auth/login",{data:{username:"ci-manager",password}});
-  assert.equal(r.status(),200);
-  const {token}=await r.json();
   const headers={Authorization:"Bearer "+token};
   const state=await (await page.request.get(base+"/api/state",{headers})).json();
   const kitchen=JSON.parse(state["lf-v06-kitchen"].value),stock=JSON.parse(state["lf-v07-stock"].value);
@@ -89,9 +90,8 @@ function port(){
   assert.equal(stock.orders[0].supplier,"B");
   assert.equal(stock.moves.reduce((sum,m)=>sum+m.delta,0),20);
   const overwrite=await page.request.post(base+"/api/state",{headers,data:{key:"lf-v07-stock",expected:state["lf-v07-stock"].revision,value:'{"moves":[],"orders":[]}'}});assert.equal(overwrite.status(),403);
-  await page.request.post(base+"/api/auth/logout",{headers,data:{}});
-  assert.equal((await page.request.get(base+"/api/state",{headers})).status(),401);
   await logout();
+  assert.equal((await page.request.get(base+"/api/state",{headers})).status(),401);
   assert.deepEqual(errors,[]);
   console.log("Operations E2E passed: three roles, plan, order, partial receipts, batch, consumption, audit, permissions");
  }finally{
