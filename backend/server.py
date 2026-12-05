@@ -86,7 +86,7 @@ class Store:
             source.backup(target)
 
 def handler(store,token,secure=False):
-    command_paths={"/api/stock/adjustments":"adjust","/api/batches/start":"start","/api/batches/close":"close","/api/batches/consume":"consume"}
+    command_paths={"/api/stock/adjustments":"adjust","/api/batches/start":"start","/api/batches/close":"close","/api/batches/consume":"consume","/api/plans/publish":"publish","/api/orders":"order","/api/receipts":"receipt"}
     attempts={}
     lock=threading.Lock()
     class Handler(SimpleHTTPRequestHandler):
@@ -171,6 +171,9 @@ def handler(store,token,secure=False):
                 if not 0<n<=MAX_BODY: return self.reply(413,{"error":"Size limit"})
                 data=json.loads(self.rfile.read(n))
                 if path in command_paths:
+                    if path=="/api/receipts" and p["id"] is None:
+                        result=store.receive(data)
+                        return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else result)
                     return self.reply(200,store.command(command_paths[path],data,p))
                 if path=="/api/auth/login":
                     now=time.monotonic()
@@ -195,8 +198,10 @@ def handler(store,token,secure=False):
                     result=store.receive(data)
                     return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else result)
                 if path=="/api/state/batch":
+                    if token is None and any(c["key"] in (transactions.STOCK,transactions.KITCHEN) for c in data["changes"]): return self.reply(403,{"error":"Use business commands for stock and kitchen"})
                     result=store.write_many(data["changes"])
                     return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else {"revisions":result})
+                if token is None and data["key"] in (transactions.STOCK,transactions.KITCHEN): return self.reply(403,{"error":"Use business commands for stock and kitchen"})
                 rev=store.write(data["key"],data["value"],data["expected"])
                 return self.reply(409 if rev is None else 200,{"error":"Revision conflict; reload" } if rev is None else {"revision":rev})
             except transactions.Conflict as exc: return self.reply(409,{"error":str(exc)})
