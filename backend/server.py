@@ -1,4 +1,4 @@
-"""LF 0.9.9.1: trusted local pilot, Python 3.10+, no dependencies."""
+"""LF 0.9.9.2: trusted local pilot, Python 3.10+, no dependencies."""
 import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -8,6 +8,7 @@ from state_validation import validate
 from recipe_versions import initialize, archive_plan
 from operations import receipt
 import auth
+import transactions
 import threading, time
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +25,7 @@ class Store:
             db.execute("CREATE TABLE IF NOT EXISTS state_audit (id INTEGER PRIMARY KEY, key TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0), at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(key,revision)) STRICT")
             initialize(db)
             auth.initialize(db)
+            transactions.initialize(db)
             db.commit()
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10)
@@ -75,11 +77,16 @@ class Store:
             db.execute("UPDATE state SET value=?,revision=? WHERE key=?",(value,rev,key))
             db.execute("INSERT INTO state_audit(key,revision) VALUES(?,?)",(key,rev))
             return {"value":value,"revision":rev}
+    def command(self,action,data,principal):
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            return transactions.execute(db,action,data,principal)
     def backup(self,destination):
         with closing(self.connect()) as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
 
 def handler(store,token,secure=False):
+    command_paths={"/api/stock/adjustments":"adjust","/api/batches/start":"start","/api/batches/close":"close","/api/batches/consume":"consume"}
     attempts={}
     lock=threading.Lock()
     class Handler(SimpleHTTPRequestHandler):
@@ -108,7 +115,7 @@ def handler(store,token,secure=False):
             return bool(p and auth.permitted(p["role"],"state"))
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.9.1","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.9.2","mode":"sqlite"})
             if path=="/api/auth/me":
                 p=self.principal()
                 return self.reply(200,p) if p else self.reply(401,{"error":"Access denied"})
@@ -122,6 +129,11 @@ def handler(store,token,secure=False):
                 if not p: return self.reply(401,{"error":"Access denied"})
                 row=store.read().get("lf-v06-kitchen")
                 return self.reply(200,row or {"value":"{}","revision":0})
+            if path=="/api/audit":
+                if not self.authorized(): return self.reply(403,{"error":"Manager required"})
+                with closing(store.connect()) as db:
+                    rows=[dict(zip(("request_id","action","actor","created_at"),r)) for r in db.execute("SELECT request_id,action,actor,created_at FROM business_commands ORDER BY rowid DESC LIMIT 200")]
+                return self.reply(200,rows)
             if path=="/api/admin/status":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 with closing(store.connect()) as db:
@@ -143,10 +155,14 @@ def handler(store,token,secure=False):
         def do_HEAD(self): self.reply(405,{"error":"Not supported"})
         def do_POST(self):
             path=urlsplit(self.path).path
-            if path not in ("/api/state","/api/state/batch","/api/receipts","/api/auth/login","/api/auth/logout","/api/admin/users"): return self.reply(404,{"error":"Not found"})
+            if path not in ("/api/state","/api/state/batch","/api/receipts","/api/auth/login","/api/auth/logout","/api/admin/users") and path not in command_paths: return self.reply(404,{"error":"Not found"})
             p=self.principal()
             if path!="/api/auth/login" and not p: return self.reply(401,{"error":"Access denied"})
-            if path not in ("/api/auth/login","/api/auth/logout") and not auth.permitted(p["role"],"receipt" if path=="/api/receipts" else "state"):
+            if path in command_paths:
+                action=command_paths[path]
+                allowed=p["role"] in (("manager","chef","cook") if action in ("start","close") else ("manager","chef"))
+                if not allowed: return self.reply(403,{"error":"Permission denied"})
+            elif path not in ("/api/auth/login","/api/auth/logout") and not auth.permitted(p["role"],"receipt" if path=="/api/receipts" else "state"):
                 return self.reply(403,{"error":"Permission denied"})
             origin=self.headers.get("Origin")
             if origin and origin!=("https://" if secure else "http://")+self.headers.get("Host",""): return self.reply(403,{"error":"Origin denied"})
@@ -154,6 +170,8 @@ def handler(store,token,secure=False):
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=MAX_BODY: return self.reply(413,{"error":"Size limit"})
                 data=json.loads(self.rfile.read(n))
+                if path in command_paths:
+                    return self.reply(200,store.command(command_paths[path],data,p))
                 if path=="/api/auth/login":
                     now=time.monotonic()
                     with lock:
@@ -181,6 +199,7 @@ def handler(store,token,secure=False):
                     return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else {"revisions":result})
                 rev=store.write(data["key"],data["value"],data["expected"])
                 return self.reply(409 if rev is None else 200,{"error":"Revision conflict; reload" } if rev is None else {"revision":rev})
+            except transactions.Conflict as exc: return self.reply(409,{"error":str(exc)})
             except (ValueError,KeyError,TypeError): return self.reply(400,{"error":"Invalid payload"})
             except sqlite3.IntegrityError: return self.reply(409,{"error":"Constraint conflict"})
             except sqlite3.Error: return self.reply(503,{"error":"Database unavailable"})
@@ -227,7 +246,7 @@ def main():
         ctx.minimum_version=ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(a.tls_cert,a.tls_key)
         httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
-    print(f"LF 0.9.9.1: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print(f"LF 0.9.9.2: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
     print("Pilot only; use --accounts-only to disable shared access.",flush=True)
     try: httpd.serve_forever()
     finally: httpd.server_close()
