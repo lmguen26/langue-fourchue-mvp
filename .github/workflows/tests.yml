@@ -22,3 +22,6 @@ jobs:
           trap 'kill $! 2>/dev/null || true; cat "$RUNNER_TEMP/lf-browser.log"' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8765/api/health && break; sleep 1; done
           node tests/browser-smoke.cjs
+
+      - name: Authenticated operations end-to-end
+        run: node tests/operations-e2e.cjs
