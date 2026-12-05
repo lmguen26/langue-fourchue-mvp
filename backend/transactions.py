@@ -4,6 +4,7 @@ Legacy state remains the compatibility representation in this version.
 All state and command-journal changes occur on the same SQLite connection.
 """
 import json
+from copy import deepcopy
 import hashlib
 import csv, io
 from recipe_versions import archive_plan
@@ -90,7 +91,7 @@ def execute(db,action,data,principal):
         raise ValueError("Expected revision required")
     if action=="publish":
         if expected!=krev or data.get("expected_stock")!=srev: raise Conflict("Revision conflict")
-        plan=data["plan"]
+        plan=deepcopy(data["plan"])
         if not isinstance(plan,dict) or not isinstance(plan.get("id"),str) or not 1<=len(plan["id"])<=100: raise ValueError("Invalid plan")
         portions(plan["portions"])
         items=plan["items"]
