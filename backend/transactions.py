@@ -5,6 +5,10 @@ All state and command-journal changes occur on the same SQLite connection.
 """
 import json
 import hashlib
+import csv, io
+from recipe_versions import archive_plan
+from operations import receipt
+from state_validation import validate
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timezone
 
@@ -49,6 +53,7 @@ def read_state(db,key,default):
 
 def write_state(db,key,state,revision):
     value=json.dumps(state,ensure_ascii=False,allow_nan=False)
+    validate(key,value)
     rev=revision+1
     db.execute("INSERT INTO state VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,revision=excluded.revision",(key,value,rev))
     db.execute("INSERT INTO state_audit(key,revision) VALUES(?,?)",(key,rev))
@@ -82,7 +87,63 @@ def execute(db,action,data,principal):
     expected=data.get("expected")
     if type(expected) is not int or expected<0:
         raise ValueError("Expected revision required")
-    if action=="adjust":
+    if action=="publish":
+        if expected!=krev or data.get("expected_stock")!=srev: raise Conflict("Revision conflict")
+        plan=data["plan"]
+        if not isinstance(plan,dict) or not isinstance(plan.get("id"),str) or not 1<=len(plan["id"])<=100: raise ValueError("Invalid plan")
+        portions(plan["portions"])
+        items=plan["items"]
+        if not isinstance(items,list) or len(items)!=20: raise ValueError("20 slots required")
+        for i,item in enumerate(items):
+            if item["slot"]!=i: raise ValueError("Invalid slot")
+            portions(item["servings"])
+            if not all(isinstance(item["sources"].get(l),str) and item["sources"][l].strip() for l in ("fr","es")): raise ValueError("Sources required")
+            if not item["ingredients"] or any(grams(x["q"])<=0 for x in item["ingredients"]): raise ValueError("Invalid ingredients")
+        if plan["id"] in stock.get("plans",{}) or (kitchen.get("plan") or {}).get("id")==plan["id"]: raise Conflict("Plan ID already used")
+        if any(b.get("started_at") and not b.get("consumed_at") for b in kitchen.get("batches",{}).values() if b.get("planId")== (kitchen.get("plan") or {}).get("id")): raise Conflict("Unfinished production")
+        archive_plan(db,plan)
+        stock.setdefault("plans",{})[plan["id"]]=plan
+        kitchen["plan"]=plan
+        kitchen["timerEnd"]=0
+        result={"stock":write_state(db,STOCK,stock,srev),"kitchen":write_state(db,KITCHEN,kitchen,krev)}
+    elif action=="order":
+        if expected!=srev: raise Conflict("Stock revision conflict")
+        plan=kitchen.get("plan")
+        if not plan or data["plan_id"]!=plan["id"]: raise ValueError("Active plan required")
+        week=data["week"]
+        if type(week) is not int or not 0<=week<4: raise ValueError("Invalid week")
+        key=data["ingredient_id"]
+        needed=0
+        for item in plan["items"][week*5:week*5+5]:
+            ref=plan["id"]+":"+str(item["slot"])
+            if any(m.get("type")=="consumption" and m.get("ref")==ref for m in stock["moves"]): continue
+            target=kitchen.get("batches",{}).get(ref,{}).get("target",plan["portions"])
+            needed+=sum(int((Decimal(grams(x["q"]))*portions(target)/portions(item["servings"])).quantize(Decimal("1"),rounding=ROUND_HALF_UP)) for x in item["ingredients"] if x["key"]==key)
+        pending=sum(max(0,grams(o["ordered"])-grams(o["received"])) for o in stock["orders"] if o["key"]==key and o["status"]=="open")
+        net=max(0,needed-balance(stock,key)-pending)
+        if not net: raise Conflict("No outstanding requirement")
+        row=db.execute("SELECT value FROM state WHERE key='lf-demo-prices-v04'").fetchone()
+        if not row: raise ValueError("Import supplier prices first")
+        offers=[]
+        for o in csv.DictReader(io.StringIO(row[0]),delimiter=";"):
+            if o["ingredient_id"]!=key or o["date"]!=data["price_date"]: continue
+            pack=grams(float(o["pack_kg"]))
+            cents=int((Decimal(o["pack_price_cad"])*100).quantize(Decimal("1"),rounding=ROUND_HALF_UP))
+            if pack<=0 or cents<=0: continue
+            packs=(net+pack-1)//pack
+            offers.append((packs*cents,packs*pack,o["supplier"],pack,cents,packs))
+        if not offers: raise ValueError("No supplier offer")
+        total,ordered,supplier,pack,cents,packs=min(offers)
+        stock["orders"].append({"id":rid,"key":key,"supplier":supplier,"planId":plan["id"],"week":week,"priceDate":data["price_date"],"packKg":pack/1000,"packPrice":cents/100,"packs":packs,"ordered":ordered/1000,"received":0,"total":total/100,"status":"open","receipts":[],"actor":actor})
+        result=write_state(db,STOCK,stock,srev)
+    elif action=="receipt":
+        if expected!=srev: raise Conflict("Stock revision conflict")
+        if not receipt(stock,data["order_id"],data["amount"],data["close"],rid): raise Conflict("Legacy receipt ID already used")
+        order=next(o for o in stock["orders"] if o["id"]==data["order_id"])
+        order["receipts"][-1]["actor"]=actor
+        if data["amount"]: stock["moves"][-1]["actor"]=actor
+        result=write_state(db,STOCK,stock,srev)
+    elif action=="adjust":
         if expected!=srev: raise Conflict("Stock revision conflict")
         catalog,_=read_state(db,CATALOG,{"ingredients":{}})
         key=data["ingredient_id"]
