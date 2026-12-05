@@ -57,3 +57,6 @@ Commande de réception SQLite atomique et idempotente avec contrôle de révisio
 
 ## V0.9.9 — Exploitation locale (candidat)
 Lanceur local sans dépendances, diagnostic SQLite authentifié et script de sauvegardes vérifiées avec rétention. La planification quotidienne doit être configurée dans le système d’exploitation; aucun service auto-installé. Les comptes individuels et la validation intégrale des workflows restent nécessaires. Voir docs/OPERATIONS.md.
+
+### Contrôle de publication
+Un test navigateur Chromium couvre le chargement du catalogue, l'éditeur et l'initialisation SQLite. Il ne remplace pas les essais de production, de concurrence ni sur iPad.
