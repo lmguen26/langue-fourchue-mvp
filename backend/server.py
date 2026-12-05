@@ -63,7 +63,7 @@ def handler(store,token):
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
             if path=="/": self.path="/index.html"
-            elif path!="/index.html" and not (path.startswith("/cookbook/") and path.endswith(".cook") and ".." not in path and "%" not in path and "\\" not in path):
+            elif path not in ("/index.html","/catalog-editor.js") and not (path.startswith("/cookbook/") and path.endswith(".cook") and ".." not in path and "%" not in path and "\\" not in path):
                 return self.reply(404,{"error":"Not found"})
             return super().do_GET()
         def do_HEAD(self): self.reply(405,{"error":"Not supported"})
