@@ -9,6 +9,7 @@ import csv, io
 from recipe_versions import archive_plan
 from operations import receipt
 from state_validation import validate
+import cooklang_native
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timezone
 
@@ -94,11 +95,14 @@ def execute(db,action,data,principal):
         portions(plan["portions"])
         items=plan["items"]
         if not isinstance(items,list) or len(items)!=20: raise ValueError("20 slots required")
+        current_catalog,_=read_state(db,CATALOG,{"ingredients":{}})
+        ingredient_catalog=cooklang_native.catalog(current_catalog.get("ingredients",{}))
         for i,item in enumerate(items):
             if item["slot"]!=i: raise ValueError("Invalid slot")
             portions(item["servings"])
             if not all(isinstance(item["sources"].get(l),str) and item["sources"][l].strip() for l in ("fr","es")): raise ValueError("Sources required")
             if not item["ingredients"] or any(grams(x["q"])<=0 for x in item["ingredients"]): raise ValueError("Invalid ingredients")
+            cooklang_native.validate_item(item,ingredient_catalog)
         if plan["id"] in stock.get("plans",{}) or (kitchen.get("plan") or {}).get("id")==plan["id"]: raise Conflict("Plan ID already used")
         if any(b.get("started_at") and not b.get("consumed_at") for b in kitchen.get("batches",{}).values() if b.get("planId")== (kitchen.get("plan") or {}).get("id")): raise Conflict("Unfinished production")
         archive_plan(db,plan)
