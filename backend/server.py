@@ -1,4 +1,4 @@
-"""LF 0.9.9.2: trusted local pilot, Python 3.10+, no dependencies."""
+"""LF 0.9.9.3: trusted local pilot, Python 3.10+, no dependencies."""
 import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -115,7 +115,7 @@ def handler(store,token,secure=False):
             return bool(p and auth.permitted(p["role"],"state"))
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.9.2","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.9.3","mode":"sqlite"})
             if path=="/api/auth/me":
                 p=self.principal()
                 return self.reply(200,p) if p else self.reply(401,{"error":"Access denied"})
@@ -211,6 +211,7 @@ def handler(store,token,secure=False):
                 rev=store.write(data["key"],data["value"],data["expected"])
                 return self.reply(409 if rev is None else 200,{"error":"Revision conflict; reload" } if rev is None else {"revision":rev})
             except transactions.Conflict as exc: return self.reply(409,{"error":str(exc)})
+            except RuntimeError as exc: return self.reply(503,{"error":"Required runtime unavailable"})
             except (ValueError,KeyError,TypeError,AttributeError,IndexError): return self.reply(400,{"error":"Invalid payload"})
             except sqlite3.IntegrityError: return self.reply(409,{"error":"Constraint conflict"})
             except sqlite3.Error: return self.reply(503,{"error":"Database unavailable"})
@@ -257,7 +258,7 @@ def main():
         ctx.minimum_version=ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(a.tls_cert,a.tls_key)
         httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
-    print(f"LF 0.9.9.2: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print(f"LF 0.9.9.3: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
     print("Pilot only; use --accounts-only to disable shared access.",flush=True)
     try: httpd.serve_forever()
     finally: httpd.server_close()
