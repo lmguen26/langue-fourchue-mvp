@@ -12,7 +12,16 @@ class ProcurementTests(unittest.TestCase):
             store=Store(Path(d)/"test.sqlite")
             plan={"id":"plan-test","portions":100,"items":[{"id":"REC-001","slot":i,"servings":100,"ingredients":[{"key":"rice","q":5}],"sources":{"fr":"---\ntitle: Riz\nservings: 100\nrecipe_id: REC-001\nlanguage: fr\n---\n\nCuire @Riz{5%kg}.","es":"---\ntitle: Arroz\nservings: 100\nrecipe_id: REC-001\nlanguage: es\n---\n\nCocer @Arroz{5%kg}."}} for i in range(20)]}
             publish={"request_id":"publish-test","expected":0,"expected_stock":0,"plan":plan}
+            bad=json.loads(json.dumps(publish))
+            bad["request_id"]="publish-mismatch"
+            bad["plan"]["items"][19]["ingredients"][0]["q"]=6
+            with self.assertRaises(ValueError): store.command("publish",bad,ACTOR)
+            self.assertEqual(store.read(),{})
+            with closing(store.connect()) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM plan_recipe_versions").fetchone()[0],0)
+            original=json.dumps(publish,sort_keys=True)
             result=store.command("publish",publish,ACTOR)
+            self.assertEqual(json.dumps(publish,sort_keys=True),original)
             self.assertEqual(store.command("publish",publish,ACTOR),result)
             with closing(store.connect()) as db:
                 self.assertEqual(db.execute("SELECT count(*) FROM plan_recipe_versions").fetchone()[0],40)
