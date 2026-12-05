@@ -43,14 +43,14 @@ async function refresh(){
  if(manager()){const rows=await api("/api/state");pr=rows["lf-demo-prices-v04"]?.revision||0;const users=await api("/api/admin/users");$("users").textContent=users.map(u=>u.username+" · "+u.role+" · "+(u.active?"actif":"inactif")).join("\n")}
  render();
 }
-function clearSession(){session=null;pending=null;kitchen={};stock={};kr=sr=pr=0;$("workspace").hidden=true;$("login").hidden=false;for(const id of ["identity","instructions","balances","users","auditLog","batchInfo","planInfo"])$(id).textContent="";}
-function action(fn){return async e=>{e?.preventDefault();if(busy)return;busy=true;try{await fn()}catch(err){if(err.status===401)clearSession();status(err.message)}finally{busy=false}}}
+function clearSession(){session=null;pending=null;kitchen={};stock={};kr=sr=pr=0;for(const form of document.querySelectorAll("form"))form.reset();for(const el of document.querySelectorAll("#workspace input")){if(el.type==="checkbox")el.checked=false;else el.value=""}for(const id of ["slot","ingredients","orderId"])$(id).replaceChildren();$("workspace").hidden=true;$("login").hidden=false;for(const id of ["identity","instructions","balances","users","auditLog","batchInfo","planInfo"])$(id).textContent="";}
+function action(fn){return async e=>{e?.preventDefault();if(busy)return;busy=true;status("");try{await fn()}catch(err){if(err.status===401)clearSession();status(err.message)}finally{busy=false}}}
 async function command(path,data){
  const signature=JSON.stringify([path,data]);
  if(pending&&pending.signature!==signature)throw Error("Réessayer la commande précédente avant une autre opération / Reintentar la operación anterior");
  if(!pending)pending={signature,body:{...data,request_id:crypto.randomUUID()}};
  try{await api(path,pending.body)}catch(e){if(e.status&&e.status<500)pending=null;throw e}
- pending=null;status("Transaction confirmée / Transacción confirmada");await refresh();
+ pending=null;try{await refresh()}catch(e){throw Error("Transaction confirmée; actualisation requise / Transacción confirmada; actualizar: "+e.message)}status("Transaction confirmée / Transacción confirmada");
 }
 function qty(id){const v=$(id).value;if(v==="")throw Error("Quantité requise / Cantidad requerida");return Number(v)}
 function batch(){if(!kitchen.plan)throw Error("Plan requis / Plan requerido");return {plan_id:kitchen.plan.id,slot:Number($("slot").value)}}
@@ -65,6 +65,6 @@ $("adjust").onclick=action(()=>command("/api/stock/adjustments",{expected:sr,ing
 $("order").onclick=action(()=>command("/api/orders",{plan_id:batch().plan_id,expected:sr,week:Number($("week").value),ingredient_id:$("ingredient").value,price_date:$("priceDate").value}));
 $("receive").onclick=action(()=>command("/api/receipts",{expected:sr,order_id:$("orderId").value,amount:qty("received"),close:$("finishOrder").checked}));
 $("publish").onclick=action(async()=>{const file=$("planFile").files[0];if(!file)throw Error("Fichier requis / Archivo requerido");await command("/api/plans/publish",{expected:kr,expected_stock:sr,plan:JSON.parse(await file.text())})});
-$("userForm").onsubmit=action(async()=>{const password=$("newPassword").value;$("newPassword").value="";await api("/api/admin/users",{username:$("newUser").value,password,role:$("role").value});status("Compte créé / Usuario creado");await refresh()});
-$("importPrices").onclick=action(async()=>{const f=$("prices").files[0];if(!f)throw Error("CSV requis / CSV requerido");await api("/api/state",{key:"lf-demo-prices-v04",expected:pr,value:await f.text()});status("Prix importés / Precios importados");await refresh()});
+$("userForm").onsubmit=action(async()=>{const password=$("newPassword").value;$("newPassword").value="";await api("/api/admin/users",{username:$("newUser").value,password,role:$("role").value});await refresh();status("Compte créé / Usuario creado")});
+$("importPrices").onclick=action(async()=>{const f=$("prices").files[0];if(!f)throw Error("CSV requis / CSV requerido");await api("/api/state",{key:"lf-demo-prices-v04",expected:pr,value:await f.text()});await refresh();status("Prix importés / Precios importados")});
 $("audit").onclick=action(async()=>{$("auditLog").textContent=(await api("/api/audit")).map(r=>r.created_at+" · "+r.actor+" · "+r.action).join("\n")});
