@@ -1,4 +1,4 @@
-"""LF 0.9.8: trusted local pilot, Python 3.10+, no dependencies."""
+"""LF 0.9.9: trusted local pilot, Python 3.10+, no dependencies."""
 import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -93,7 +93,15 @@ def handler(store,token,secure=False):
             return hmac.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+token).encode())
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.8","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.9","mode":"sqlite"})
+            if path=="/api/admin/status":
+                if not self.authorized(): return self.reply(401,{"error":"Access denied"})
+                with closing(store.connect()) as db:
+                    integrity=db.execute("PRAGMA quick_check").fetchall()
+                    foreign=db.execute("PRAGMA foreign_key_check").fetchall()
+                    revisions=dict(db.execute("SELECT key,revision FROM state"))
+                    archived=db.execute("SELECT count(*) FROM recipe_versions").fetchone()[0]
+                return self.reply(200,{"integrity":integrity==[("ok",)] and not foreign,"revisions":revisions,"recipe_versions":archived,"sqlite_version":sqlite3.sqlite_version})
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
@@ -156,7 +164,7 @@ def main():
         ctx.minimum_version=ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(a.tls_cert,a.tls_key)
         httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
-    print(f"LF 0.9.8: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print(f"LF 0.9.9: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
     print("Pilot only; shared credential, no individual roles.",flush=True)
     try: httpd.serve_forever()
     finally: httpd.server_close()
