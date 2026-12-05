@@ -53,7 +53,11 @@ def parse(source,language,ingredients,allow_references=False):
     for step in recipe.steps:
         occurrences=[]
         for ing in step.ingredients:
-            ref=re.fullmatch(r"\./(REC-[A-Za-z0-9-]+)",ing.name) if allow_references else None
+            ref=None
+            if ing.recipe_reference is not None:
+                if not allow_references: raise ValueError("Subrecipe library required")
+                ref=re.fullmatch(r"(?:\./)?(REC-[A-Za-z0-9-]+)",ing.recipe_reference)
+                if not ref: raise ValueError("Only stable REC identifiers are allowed for subrecipes")
             key=ref.group(1) if ref else aliases.get(norm(ing.name))
             if key is None: raise ValueError("Unknown ingredient: "+ing.name)
             q=ing.quantity
