@@ -9,6 +9,7 @@ from recipe_versions import initialize, archive_plan
 from operations import receipt
 import auth
 import transactions
+import cooklang_native
 import threading, time
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -161,10 +162,12 @@ def handler(store,token,secure=False):
         def do_HEAD(self): self.reply(405,{"error":"Not supported"})
         def do_POST(self):
             path=urlsplit(self.path).path
-            if path not in ("/api/state","/api/state/batch","/api/receipts","/api/auth/login","/api/auth/logout","/api/admin/users") and path not in command_paths: return self.reply(404,{"error":"Not found"})
+            if path not in ("/api/state","/api/state/batch","/api/receipts","/api/auth/login","/api/auth/logout","/api/admin/users","/api/recipes/validate") and path not in command_paths: return self.reply(404,{"error":"Not found"})
             p=self.principal()
             if path!="/api/auth/login" and not p: return self.reply(401,{"error":"Access denied"})
-            if path in command_paths:
+            if path=="/api/recipes/validate":
+                if p["role"] not in ("manager","chef"): return self.reply(403,{"error":"Permission denied"})
+            elif path in command_paths:
                 action=command_paths[path]
                 allowed=p["role"] in (("manager","chef","cook") if action in ("start","close") else ("manager","chef"))
                 if not allowed: return self.reply(403,{"error":"Permission denied"})
@@ -176,6 +179,13 @@ def handler(store,token,secure=False):
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=MAX_BODY: return self.reply(413,{"error":"Size limit"})
                 data=json.loads(self.rfile.read(n))
+                if path=="/api/recipes/validate":
+                    with closing(store.connect()) as db:
+                        catalog,_=transactions.read_state(db,transactions.CATALOG,{"ingredients":{}})
+                    try:
+                        parsed,totals,deps=cooklang_native.expand(data["sources"],cooklang_native.catalog(catalog.get("ingredients",{})),data.get("subrecipes",{}))
+                    except ValueError as exc: return self.reply(400,{"error":str(exc)})
+                    return self.reply(200,{"parsed":parsed,"totals":totals,"dependencies":sorted(deps),"operational_supported":all(x["dimension"]=="mass" for x in totals)})
                 if path in command_paths:
                     if path=="/api/receipts" and p["id"] is None:
                         result=store.receive(data)
