@@ -7,13 +7,18 @@ import json
 from pathlib import Path
 
 BASE=Path(__file__).resolve().parent.parent/"data"/"catalog.json"
-UNITS={"kg":("mass",1000,"g"),"g":("mass",1,"g"),"l":("volume",1000,"ml"),"ml":("volume",1,"ml"),"":("count",1,"each"),"each":("count",1,"each"),"unit":("count",1,"each")}
+UNITS={"kg":("mass",1000,"g"),"g":("mass",1,"g"),"l":("volume",1000,"ml"),"ml":("volume",1,"ml"),"":("count",1,"each"),"each":("count",1,"each"),"unit":("count",1,"each"),"un":("count",1,"each")}
 def norm(value):
     return unicodedata.normalize("NFC",value).strip().casefold()
 
 def catalog(extra=None):
     base=json.loads(BASE.read_text(encoding="utf-8"))["ingredients"]
     return {**base,**(extra or {})}
+
+def catalog_dimension(item):
+    unit=item.get("unit","kg")
+    if not isinstance(unit,str) or norm(unit) not in UNITS: raise ValueError("Unsupported catalog unit")
+    return UNITS[norm(unit)][0]
 
 def metadata(source):
     # LF's existing scalar YAML profile; recipe grammar delegated to cooklang-rs.
@@ -65,6 +70,8 @@ def parse(source,language,ingredients,allow_references=False):
             if not q or type(q.value) not in (int,float) or unit not in UNITS:
                 raise ValueError("Unresolved quantity or unit: "+ing.name)
             dimension,factor,canonical=UNITS[unit]
+            if not ref and "unit" in ingredients[key] and dimension!=catalog_dimension(ingredients[key]):
+                raise ValueError("Quantity dimension differs from catalog: "+key)
             try: amount=Decimal(str(q.value))*factor
             except InvalidOperation as exc: raise ValueError("Invalid quantity") from exc
             if not amount.is_finite() or amount<=0 or amount>1000000000 or amount!=amount.to_integral_value():
@@ -101,7 +108,7 @@ def validate_item(item,ingredients,library=None):
         raise ValueError("Plan identity or yield differs from sources")
     expected={}
     for x in expanded:
-        if x["dimension"]!="mass": raise ValueError("Operational stock currently supports mass only")
+        if x["dimension"]!="mass" or catalog_dimension(ingredients[x["key"]])!="mass": raise ValueError("Operational stock currently supports mass only")
         expected[x["key"]]=x["amount"]
     actual={}
     for x in item["ingredients"]:
