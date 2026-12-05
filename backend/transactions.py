@@ -103,7 +103,7 @@ def execute(db,action,data,principal):
             portions(item["servings"])
             if not all(isinstance(item["sources"].get(l),str) and item["sources"][l].strip() for l in ("fr","es")): raise ValueError("Sources required")
             if not item["ingredients"] or any(grams(x["q"])<=0 for x in item["ingredients"]): raise ValueError("Invalid ingredients")
-            cooklang_native.validate_item(item,ingredient_catalog)
+            cooklang_native.validate_item(item,ingredient_catalog,plan.get("subrecipes",{}))
         if plan["id"] in stock.get("plans",{}) or (kitchen.get("plan") or {}).get("id")==plan["id"]: raise Conflict("Plan ID already used")
         if any(b.get("started_at") and not b.get("consumed_at") for b in kitchen.get("batches",{}).values() if b.get("planId")== (kitchen.get("plan") or {}).get("id")): raise Conflict("Unfinished production")
         archive_plan(db,plan)
