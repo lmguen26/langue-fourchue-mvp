@@ -39,3 +39,6 @@ Les documents Cooklang FR/ES sont désormais la source des recettes éditées; l
 
 ## V0.9.4 — Catalogue et transactions (candidat)
 Validation serveur des enveloppes, prix CSV et mouvements de stock; journal des révisions STRICT et API atomique de plusieurs modules. Les anciennes clés restent compatibles. Le catalogue des contrats est dans catalog/state_contracts.json. Les écritures ordinaires restent par module; l'API batch est disponible aux clients, sans garantie d'atomicité de tous les workflows UI. Tests à exécuter. Aucun parseur Cooklang complet ni validation exhaustive des relations opérationnelles.
+
+## V0.9.5 — DuckDB analytique (candidat)
+Module hors ligne analytics/report.py, dépendance optionnelle DuckDB, exports CSV/Parquet des offres, tendances, stocks, simulations et coût théorique par recette si index fourni. Lecture d'une sauvegarde SQLite, aucun changement opérationnel. L'initialisation de la base centrale utilise désormais l'API atomique batch. Tests non exécutés.
