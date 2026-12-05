@@ -28,14 +28,14 @@ def analyze(path, output, index=None):
         con.execute("CREATE TABLE moves(ingredient VARCHAR,delta_kg DECIMAL(18,3),kind VARCHAR)")
         rows=[(m["key"],Decimal(str(m["delta"])),m.get("type")) for m in stock.get("moves",[])]
         if rows: con.executemany("INSERT INTO moves VALUES (?,?,?)",rows)
-        con.execute("CREATE TABLE simulations(at VARCHAR,scenario VARCHAR,portions INTEGER,economic DOUBLE,selected DOUBLE,diversity DOUBLE,distinct_recipes INTEGER)")
+        con.execute("CREATE TABLE simulations(created_at VARCHAR,scenario VARCHAR,portions INTEGER,economic DOUBLE,selected DOUBLE,diversity DOUBLE,distinct_recipes INTEGER)")
         rows=[(s.get("at"),s.get("scenario"),s.get("portions"),s.get("economic"),s.get("selected"),s.get("diversity"),s.get("distinct")) for s in sims]
         if rows: con.executemany("INSERT INTO simulations VALUES (?,?,?,?,?,?,?)",rows)
         queries={
           "supplier_prices":"SELECT day,supplier,ingredient,pack_kg,pack_cad,pack_cad/pack_kg AS cad_per_kg FROM offers ORDER BY day,supplier,ingredient",
           "price_trends":"SELECT day,ingredient,min(pack_cad/pack_kg) AS best_cad_per_kg,max(pack_cad/pack_kg) AS max_cad_per_kg,count(*) AS offers FROM offers GROUP BY day,ingredient ORDER BY day,ingredient",
           "stock_balance":"SELECT ingredient,sum(delta_kg) AS stock_kg,sum(CASE WHEN kind='loss' THEN -delta_kg ELSE 0 END) AS loss_kg FROM moves GROUP BY ingredient ORDER BY ingredient",
-          "simulations":"SELECT *,selected-economic AS premium_cad FROM simulations ORDER BY at"
+          "simulations":"SELECT *,selected-economic AS premium_cad FROM simulations ORDER BY created_at"
         }
         if index:
             with closing(sqlite3.connect(Path(index).resolve().as_uri()+"?mode=ro",uri=True)) as db:

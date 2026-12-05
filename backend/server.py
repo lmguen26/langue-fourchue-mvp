@@ -1,4 +1,4 @@
-"""LF 0.9.6: trusted local pilot, Python 3.10+, no dependencies."""
+"""LF 0.9.6.1: trusted local pilot, Python 3.10+, no dependencies."""
 import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -73,7 +73,7 @@ def handler(store,token,secure=False):
             return hmac.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+token).encode())
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.6","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.6.1","mode":"sqlite"})
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
@@ -133,7 +133,7 @@ def main():
         ctx.minimum_version=ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(a.tls_cert,a.tls_key)
         httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
-    print(f"LF 0.9.6: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print(f"LF 0.9.6.1: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
     print("Pilot only; shared credential, no individual roles.",flush=True)
     try: httpd.serve_forever()
     finally: httpd.server_close()

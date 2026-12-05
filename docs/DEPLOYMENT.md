@@ -6,7 +6,7 @@ Créer un certificat TLS valide pour le nom utilisé par les clients, avec une a
 ```sh
 python backend/server.py --host 0.0.0.0 --tls-cert /private/cert.pem --tls-key /private/key.pem
 ```
-Limiter le pare-feu aux appareils autorisés; ne pas exposer Internet. Le serveur refuse les interfaces non-loopback sans TLS. Pas de proxy inverse configuré. HTTP standard Python reste un serveur pilote; aucune protection complète contre les abus réseau, pas de rôles individuels ni sessions. Supabase demeure distinct.
+Limiter le pare-feu aux appareils autorisés; ne pas exposer Internet. Le serveur refuse les interfaces non-loopback sans TLS. Pas de proxy inverse configuré. HTTP standard Python reste un serveur pilote; aucune protection complète contre les abus réseau, pas de rôles individuels ni sessions.
 ## Administration
 ```sh
 python backend/admin.py verify /private/pilot.sqlite
