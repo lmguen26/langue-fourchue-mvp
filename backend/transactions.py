@@ -4,11 +4,13 @@ Legacy state remains the compatibility representation in this version.
 All state and command-journal changes occur on the same SQLite connection.
 """
 import json
+from copy import deepcopy
 import hashlib
 import csv, io
 from recipe_versions import archive_plan
 from operations import receipt
 from state_validation import validate
+import cooklang_native
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timezone
 
@@ -89,16 +91,19 @@ def execute(db,action,data,principal):
         raise ValueError("Expected revision required")
     if action=="publish":
         if expected!=krev or data.get("expected_stock")!=srev: raise Conflict("Revision conflict")
-        plan=data["plan"]
+        plan=deepcopy(data["plan"])
         if not isinstance(plan,dict) or not isinstance(plan.get("id"),str) or not 1<=len(plan["id"])<=100: raise ValueError("Invalid plan")
         portions(plan["portions"])
         items=plan["items"]
         if not isinstance(items,list) or len(items)!=20: raise ValueError("20 slots required")
+        current_catalog,_=read_state(db,CATALOG,{"ingredients":{}})
+        ingredient_catalog=cooklang_native.catalog(current_catalog.get("ingredients",{}))
         for i,item in enumerate(items):
             if item["slot"]!=i: raise ValueError("Invalid slot")
             portions(item["servings"])
             if not all(isinstance(item["sources"].get(l),str) and item["sources"][l].strip() for l in ("fr","es")): raise ValueError("Sources required")
             if not item["ingredients"] or any(grams(x["q"])<=0 for x in item["ingredients"]): raise ValueError("Invalid ingredients")
+            cooklang_native.validate_item(item,ingredient_catalog,plan.get("subrecipes",{}))
         if plan["id"] in stock.get("plans",{}) or (kitchen.get("plan") or {}).get("id")==plan["id"]: raise Conflict("Plan ID already used")
         if any(b.get("started_at") and not b.get("consumed_at") for b in kitchen.get("batches",{}).values() if b.get("planId")== (kitchen.get("plan") or {}).get("id")): raise Conflict("Unfinished production")
         archive_plan(db,plan)
@@ -149,6 +154,7 @@ def execute(db,action,data,principal):
         key=data["ingredient_id"]
         if not isinstance(key,str) or key not in BASE_INGREDIENTS|set(catalog.get("ingredients",{})):
             raise ValueError("Unknown ingredient")
+        if cooklang_native.catalog_dimension(cooklang_native.catalog(catalog.get("ingredients",{}))[key])!="mass": raise ValueError("Operational stock currently supports mass only")
         q=grams(data["amount"])
         reason=data.get("reason")
         kind=data.get("kind")
