@@ -42,3 +42,6 @@ Validation serveur des enveloppes, prix CSV et mouvements de stock; journal des 
 
 ## V0.9.5 — DuckDB analytique (candidat)
 Module hors ligne analytics/report.py, dépendance optionnelle DuckDB, exports CSV/Parquet des offres, tendances, stocks, simulations et coût théorique par recette si index fourni. Lecture d'une sauvegarde SQLite, aucun changement opérationnel. L'initialisation de la base centrale utilise désormais l'API atomique batch. Tests non exécutés.
+
+## V0.9.6 — Déploiement et administration (candidat)
+TLS natif optionnel en local et obligatoire hors loopback, jeton réseau persistant, restrictions de fichiers statiques, en-têtes de sécurité et CLI de vérification/sauvegarde/restauration vers nouveau fichier. Guide docs/DEPLOYMENT.md. Pas d'authentification individuelle ni de durcissement production complet; tests non exécutés, pilote privé uniquement.

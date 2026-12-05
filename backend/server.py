@@ -1,5 +1,5 @@
-"""LF 0.9.5: trusted local pilot, Python 3.10+, no dependencies."""
-import argparse, json, os, sqlite3, hmac, secrets
+"""LF 0.9.6: trusted local pilot, Python 3.10+, no dependencies."""
+import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -56,12 +56,15 @@ class Store:
         with closing(self.connect()) as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
 
-def handler(store,token):
+def handler(store,token,secure=False):
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self,*a,**kw): super().__init__(*a,directory=str(ROOT),**kw)
         def end_headers(self):
             self.send_header("Cache-Control","no-store")
             self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Referrer-Policy","no-referrer")
+            self.send_header("Content-Security-Policy","frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
             super().end_headers()
         def reply(self,status,data):
             raw=json.dumps(data,ensure_ascii=False).encode()
@@ -70,13 +73,16 @@ def handler(store,token):
             return hmac.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+token).encode())
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.5","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.6","mode":"sqlite"})
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
-            if path=="/": self.path="/index.html"
-            elif path not in ("/index.html","/catalog-editor.js") and not (path.startswith("/cookbook/") and path.endswith(".cook") and ".." not in path and "%" not in path and "\\" not in path):
+            if path=="/": path="/index.html"
+            if path not in ("/index.html","/catalog-editor.js") and not re.fullmatch(r"/cookbook/(fr|es)/REC-[A-Za-z0-9-]+\.cook",path):
                 return self.reply(404,{"error":"Not found"})
+            target=(ROOT/path.lstrip("/")).resolve()
+            if not target.is_relative_to(ROOT) or not target.is_file(): return self.reply(404,{"error":"Not found"})
+            self.path=path
             return super().do_GET()
         def do_HEAD(self): self.reply(405,{"error":"Not supported"})
         def do_POST(self):
@@ -84,7 +90,7 @@ def handler(store,token):
             if path not in ("/api/state","/api/state/batch"): return self.reply(404,{"error":"Not found"})
             if not self.authorized(): return self.reply(401,{"error":"Access denied"})
             origin=self.headers.get("Origin")
-            if origin and origin!="http://"+self.headers.get("Host",""): return self.reply(403,{"error":"Origin denied"})
+            if origin and origin!=("https://" if secure else "http://")+self.headers.get("Host",""): return self.reply(403,{"error":"Origin denied"})
             try:
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=MAX_BODY: return self.reply(413,{"error":"Size limit"})
@@ -103,16 +109,32 @@ def main():
     p.add_argument("--host",default="127.0.0.1")
     p.add_argument("--port",type=int,default=8765)
     p.add_argument("--db",default=str(Path.home()/".langue-fourchue"/"pilot.sqlite"))
+    p.add_argument("--tls-cert",type=Path)
+    p.add_argument("--tls-key",type=Path)
     p.add_argument("--backup",help="Write consistent SQLite backup to new file and exit")
-    a=p.parse_args(); store=Store(a.db)
+    a=p.parse_args()
+    if bool(a.tls_cert)!=bool(a.tls_key): p.error("Supply both TLS certificate and key")
+    if not a.backup and a.host not in ("127.0.0.1","localhost") and not a.tls_cert: p.error("Non-loopback binding requires TLS")
+    store=Store(a.db)
     if a.backup:
         dst=Path(a.backup)
         if dst.exists(): p.error("Backup destination must not exist")
         store.backup(dst); print("Backup:",dst); return
-    token=os.environ.get("LF_PILOT_TOKEN") or secrets.token_urlsafe(24)
-    if len(token)<20: p.error("LF_PILOT_TOKEN must have at least 20 characters")
-    print(f"LF 0.9.5: http://{a.host}:{a.port}",flush=True)
-    print("Pilot access code:",token,flush=True)
-    print("Fictitious data only. Trusted network; HTTP is not encrypted.",flush=True)
-    ThreadingHTTPServer((a.host,a.port),handler(store,token)).serve_forever()
+    token=os.environ.get("LF_PILOT_TOKEN")
+    if not token:
+        if a.host not in ("127.0.0.1","localhost"): p.error("Set persistent LF_PILOT_TOKEN for network access")
+        token=secrets.token_urlsafe(24)
+        print("Temporary local pilot access code:",token,flush=True)
+    if len(token)<32: p.error("LF_PILOT_TOKEN must have at least 32 characters")
+    secure=bool(a.tls_cert)
+    httpd=ThreadingHTTPServer((a.host,a.port),handler(store,token,secure))
+    if secure:
+        ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version=ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(a.tls_cert,a.tls_key)
+        httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
+    print(f"LF 0.9.6: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print("Pilot only; shared credential, no individual roles.",flush=True)
+    try: httpd.serve_forever()
+    finally: httpd.server_close()
 if __name__=="__main__": main()
