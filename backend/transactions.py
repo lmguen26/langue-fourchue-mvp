@@ -154,6 +154,7 @@ def execute(db,action,data,principal):
         key=data["ingredient_id"]
         if not isinstance(key,str) or key not in BASE_INGREDIENTS|set(catalog.get("ingredients",{})):
             raise ValueError("Unknown ingredient")
+        if cooklang_native.catalog_dimension(cooklang_native.catalog(catalog.get("ingredients",{}))[key])!="mass": raise ValueError("Operational stock currently supports mass only")
         q=grams(data["amount"])
         reason=data.get("reason")
         kind=data.get("kind")
