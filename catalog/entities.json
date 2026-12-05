@@ -1,0 +1,44 @@
+{
+  "version": "0.9.2.1",
+  "authority": {
+    "recipes": "Cooklang exact source",
+    "business": "legacy SQLite state",
+    "index": "derived; rebuild only"
+  },
+  "tables": {
+    "ingredients": {
+      "description": "Snapshot of ingredient reference",
+      "fields": {
+        "id": "TEXT primary key",
+        "fr": "TEXT",
+        "es": "TEXT",
+        "unit": "kg"
+      }
+    },
+    "recipe_documents": {
+      "description": "Exact source and fingerprint",
+      "fields": {
+        "id": "TEXT",
+        "language": "fr|es",
+        "source": "TEXT",
+        "sha256": "TEXT"
+      }
+    },
+    "recipe_occurrences": {
+      "description": "Derived ingredient occurrences",
+      "fields": {
+        "recipe_id": "TEXT FK",
+        "language": "fr|es",
+        "ordinal": "INTEGER",
+        "step": "INTEGER zero-based",
+        "ingredient_id": "TEXT FK",
+        "quantity_g": "INTEGER grams > 0"
+      }
+    }
+  },
+  "limitations": [
+    "LF kg subset only",
+    "Index export is trusted client-derived data; not independently parsed by server",
+    "No edits directly in derived tables"
+  ]
+}

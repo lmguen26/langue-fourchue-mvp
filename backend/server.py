@@ -1,4 +1,4 @@
-"""LF 0.9.2: trusted local pilot, Python 3.10+, no dependencies."""
+"""LF 0.9.2.1: trusted local pilot, Python 3.10+, no dependencies."""
 import argparse, json, os, sqlite3, hmac, secrets
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -58,7 +58,7 @@ def handler(store,token):
             return hmac.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+token).encode())
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.2","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.2.1","mode":"sqlite"})
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
@@ -95,7 +95,7 @@ def main():
         store.backup(dst); print("Backup:",dst); return
     token=os.environ.get("LF_PILOT_TOKEN") or secrets.token_urlsafe(24)
     if len(token)<20: p.error("LF_PILOT_TOKEN must have at least 20 characters")
-    print(f"LF 0.9.2: http://{a.host}:{a.port}",flush=True)
+    print(f"LF 0.9.2.1: http://{a.host}:{a.port}",flush=True)
     print("Pilot access code:",token,flush=True)
     print("Fictitious data only. Trusted network; HTTP is not encrypted.",flush=True)
     ThreadingHTTPServer((a.host,a.port),handler(store,token)).serve_forever()

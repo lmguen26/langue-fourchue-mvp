@@ -1,0 +1,6 @@
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.duckdb
+__pycache__/
+.env
