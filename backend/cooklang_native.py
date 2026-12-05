@@ -1,5 +1,6 @@
 """Cooklang-rs adapter; LF catalog identity and unit policy are separate from parsing."""
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 import unicodedata
 import re
 import json
@@ -26,7 +27,7 @@ def metadata(source):
         out[key.strip()]=val.strip()
     raise ValueError("Unclosed metadata")
 
-def parse(source,language,ingredients):
+def parse(source,language,ingredients,allow_references=False):
     if language not in ("fr","es") or not isinstance(source,str) or not 1<=len(source)<=200000:
         raise ValueError("Invalid source")
     try: import cooklang
@@ -48,10 +49,12 @@ def parse(source,language,ingredients):
     except Exception as exc: raise ValueError("Cooklang parse failed") from exc
     totals={}
     steps=[]
+    references={}
     for step in recipe.steps:
         occurrences=[]
         for ing in step.ingredients:
-            key=aliases.get(norm(ing.name))
+            ref=re.fullmatch(r"\./(REC-[A-Za-z0-9-]+)",ing.name) if allow_references else None
+            key=ref.group(1) if ref else aliases.get(norm(ing.name))
             if key is None: raise ValueError("Unknown ingredient: "+ing.name)
             q=ing.quantity
             unit=norm(q.unit or "") if q else ""
@@ -63,27 +66,37 @@ def parse(source,language,ingredients):
             if not amount.is_finite() or amount<=0 or amount>1000000000 or amount!=amount.to_integral_value():
                 raise ValueError("Quantity must be a positive whole base unit")
             k=(key,dimension,canonical)
-            totals[k]=totals.get(k,0)+int(amount)
-            occurrences.append({"key":key,"name":ing.name,"dimension":dimension,"unit":canonical,"amount":int(amount)})
+            target=references if ref else totals
+            target[k]=target.get(k,0)+int(amount)
+            occurrences.append({"key":key,"name":ing.name,"dimension":dimension,"unit":canonical,"amount":int(amount),"kind":"recipe" if ref else "ingredient"})
         steps.append({"text":step.text,"ingredients":occurrences,"equipment":[x.name for x in step.cookware],"timers":[{"name":x.name,"duration":x.quantity.text if x.quantity else None} for x in step.timers]})
-    if not totals: raise ValueError("No quantified ingredients")
+    if not totals and not references: raise ValueError("No quantified ingredients")
     if len({k[0] for k in totals})!=len(totals): raise ValueError("Mixed dimensions for one ingredient")
-    return {"id":meta["recipe_id"],"title":meta["title"],"servings":servings,"language":language,"totals":[{"key":k,"dimension":d,"unit":u,"amount":v} for (k,d,u),v in sorted(totals.items())],"steps":steps}
+    yield_spec=None
+    if "yield_amount" in meta or "yield_unit" in meta:
+        unit=norm(meta.get("yield_unit",""))
+        if unit not in UNITS or not meta.get("yield_amount"): raise ValueError("Explicit yield required")
+        dimension,factor,canonical=UNITS[unit]
+        try: amount=Decimal(meta["yield_amount"])*factor
+        except InvalidOperation as exc: raise ValueError("Invalid yield") from exc
+        if not amount.is_finite() or amount<=0 or amount>1000000000 or amount!=amount.to_integral_value(): raise ValueError("Invalid yield")
+        yield_spec={"dimension":dimension,"unit":canonical,"amount":int(amount)}
+    return {"id":meta["recipe_id"],"title":meta["title"],"servings":servings,"language":language,"totals":[{"key":k,"dimension":d,"unit":u,"amount":v} for (k,d,u),v in sorted(totals.items())],"references":[{"key":k,"dimension":d,"unit":u,"amount":v} for (k,d,u),v in sorted(references.items())],"yield":yield_spec,"steps":steps}
 
-def pair(sources,ingredients):
-    fr=parse(sources["fr"],"fr",ingredients)
-    es=parse(sources["es"],"es",ingredients)
-    for field in ("id","servings","totals"):
+def pair(sources,ingredients,allow_references=False):
+    fr=parse(sources["fr"],"fr",ingredients,allow_references)
+    es=parse(sources["es"],"es",ingredients,allow_references)
+    for field in ("id","servings","totals","references","yield"):
         if fr[field]!=es[field]: raise ValueError("FR/ES mismatch: "+field)
     return {"fr":fr,"es":es}
 
-def validate_item(item,ingredients):
-    parsed=pair(item["sources"],ingredients)
+def validate_item(item,ingredients,library=None):
+    parsed,expanded,dependencies=expand(item["sources"],ingredients,library or {})
     fr,es=parsed["fr"],parsed["es"]
     if item["id"]!=fr["id"] or item["servings"]!=fr["servings"]:
         raise ValueError("Plan identity or yield differs from sources")
     expected={}
-    for x in fr["totals"]:
+    for x in expanded:
         if x["dimension"]!="mass": raise ValueError("Operational stock currently supports mass only")
         expected[x["key"]]=x["amount"]
     actual={}
@@ -96,4 +109,45 @@ def validate_item(item,ingredients):
     item["fr"],item["es"]=fr["title"],es["title"]
     item["steps"]={l:[x["text"] for x in parsed[l]["steps"]] for l in ("fr","es")}
     item["cooklang_index"]=parsed
+    item["subrecipe_versions"]=dependencies
     return item
+
+def expand(sources,ingredients,library):
+    """Expand canonical ./REC-ID references using explicit output yields.
+    Only documents in the supplied frozen library are resolved, never paths.
+    Fraction arithmetic avoids per-edge rounding; base quantities must be integral.
+    """
+    if not isinstance(library,dict) or len(library)>100: raise ValueError("Invalid subrecipe library")
+    cache={}
+    dependencies={}
+    def visit(doc,stack):
+        parsed=pair(doc,ingredients,True)
+        fr=parsed["fr"]
+        rid=fr["id"]
+        if rid in stack: raise ValueError("Circular recipe dependency: "+" -> ".join(stack+[rid]))
+        if len(stack)>=16: raise ValueError("Recipe dependency depth exceeded")
+        totals={(x["key"],x["dimension"],x["unit"]):Fraction(x["amount"]) for x in fr["totals"]}
+        for ref in fr["references"]:
+            child=ref["key"]
+            if child in stack+[rid]: raise ValueError("Circular recipe dependency: "+" -> ".join(stack+[rid,child]))
+            if child not in library: raise ValueError("Missing subrecipe: "+child)
+            if child not in cache:
+                child_doc=library[child]
+                cp,ct=visit(child_doc,stack+[rid])
+                if cp["fr"]["id"]!=child: raise ValueError("Subrecipe identifier mismatch")
+                cache[child]=(cp,ct)
+                dependencies[child]={"sources":child_doc,"index":cp}
+            cp,ct=cache[child]
+            y=cp["fr"]["yield"]
+            if not y or (y["dimension"],y["unit"])!=(ref["dimension"],ref["unit"]): raise ValueError("Incompatible subrecipe yield: "+child)
+            factor=Fraction(ref["amount"],y["amount"])
+            for k,v in ct.items(): totals[k]=totals.get(k,Fraction(0))+v*factor
+        return parsed,totals
+    parsed,totals=visit(sources,[])
+    if len({k[0] for k in totals})!=len(totals): raise ValueError("Mixed dimensions for one ingredient")
+    out=[]
+    for (k,d,u),v in sorted(totals.items()):
+        if v.denominator!=1 or not 0<v<=1000000000: raise ValueError("Expanded quantity must be an exact positive base unit")
+        out.append({"key":k,"dimension":d,"unit":u,"amount":int(v)})
+    if not out: raise ValueError("No expanded ingredients")
+    return parsed,out,dependencies
