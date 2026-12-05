@@ -43,3 +43,13 @@ class NativeCooklangTests(unittest.TestCase):
     def test_unknown_or_unquantified(self):
         for body in ("Ajouter @Inconnu{2%kg}.","Ajouter @Riz{}."):
             with self.assertRaises(ValueError): native.parse(self.source("fr",body),"fr",native.catalog())
+
+    def test_declared_catalog_dimensions(self):
+        c={"water":{"fr":"Eau","es":"Agua","unit":"l"},"eggs":{"fr":"Oeufs","es":"Huevos","unit":"un"}}
+        good={"fr":self.source("fr","Ajouter @Eau{500%ml} et @Oeufs{2%un}."),"es":self.source("es","Añadir @Agua{0.5%l} y @Huevos{2}.")}
+        p=native.pair(good,c)
+        self.assertEqual({x["key"]:x["amount"] for x in p["fr"]["totals"]},{"water":500,"eggs":2})
+        with self.assertRaises(ValueError):
+            native.pair({**good,"fr":good["fr"].replace("500%ml","500%g")},c)
+        with self.assertRaises(ValueError):
+            native.validate_item({"id":"REC-TEST","servings":4,"sources":good,"ingredients":[]},c)
