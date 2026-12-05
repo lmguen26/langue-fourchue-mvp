@@ -1,44 +1,61 @@
 {
-  "version": "0.9.7",
+  "version": "0.9.9.3",
   "units": [
     {
       "id": "g",
       "dimension": "mass",
       "base": "g",
       "factor": 1,
-      "enabled": true
+      "enabled": true,
+      "analysis_enabled": true,
+      "operational_enabled": true
     },
     {
       "id": "kg",
       "dimension": "mass",
       "base": "g",
       "factor": 1000,
-      "enabled": true
+      "enabled": true,
+      "analysis_enabled": true,
+      "operational_enabled": true
     },
     {
       "id": "ml",
       "dimension": "volume",
       "base": "ml",
       "factor": 1,
-      "enabled": false
+      "enabled": false,
+      "analysis_enabled": true,
+      "operational_enabled": false
     },
     {
       "id": "l",
       "dimension": "volume",
       "base": "ml",
       "factor": 1000,
-      "enabled": false
+      "enabled": false,
+      "analysis_enabled": true,
+      "operational_enabled": false
     },
     {
       "id": "un",
       "dimension": "count",
-      "base": "un",
+      "base": "each",
       "factor": 1,
-      "enabled": false
+      "enabled": false,
+      "analysis_enabled": true,
+      "operational_enabled": false,
+      "aliases": [
+        "each",
+        "unit",
+        ""
+      ]
     }
   ],
   "rules": [
     "No cross-dimension conversion without verified ingredient mapping",
-    "Disabled dimensions rejected"
+    "Analysis and operational stock support are separate",
+    "Positive whole base quantities are required",
+    "Legacy stock quantities are mass in kg; volume and count cannot be posted yet"
   ]
 }
