@@ -29,7 +29,8 @@ def metadata(source):
 def parse(source,language,ingredients):
     if language not in ("fr","es") or not isinstance(source,str) or not 1<=len(source)<=200000:
         raise ValueError("Invalid source")
-    import cooklang
+    try: import cooklang
+    except ImportError as exc: raise RuntimeError("Install backend/requirements.txt before publishing Cooklang plans") from exc
     meta,body=metadata(source)
     if meta.get("language")!=language or not re.fullmatch(r"REC-[A-Za-z0-9-]+",meta.get("recipe_id","")) or not meta.get("title"):
         raise ValueError("Invalid recipe identity")
@@ -91,6 +92,7 @@ def validate_item(item,ingredients):
         if not q.is_finite() or q<=0 or q!=q.to_integral_value(): raise ValueError("Invalid planned amount")
         actual[x["key"]]=actual.get(x["key"],0)+int(q)
     if actual!=expected: raise ValueError("Plan quantities differ from Cooklang")
+    item["ingredients"]=[{"key":k,"q":v/1000,"fr":ingredients[k]["fr"],"es":ingredients[k]["es"]} for k,v in sorted(expected.items())]
     item["fr"],item["es"]=fr["title"],es["title"]
     item["steps"]={l:[x["text"] for x in parsed[l]["steps"]] for l in ("fr","es")}
     item["cooklang_index"]=parsed
