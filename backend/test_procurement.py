@@ -10,7 +10,7 @@ class ProcurementTests(unittest.TestCase):
     def test_publish_order_receipt(self):
         with tempfile.TemporaryDirectory() as d:
             store=Store(Path(d)/"test.sqlite")
-            plan={"id":"plan-test","portions":100,"items":[{"id":"REC-001","slot":i,"servings":100,"ingredients":[{"key":"rice","q":5}],"sources":{"fr":"@rice{5%kg}","es":"@rice{5%kg}"}} for i in range(20)]}
+            plan={"id":"plan-test","portions":100,"items":[{"id":"REC-001","slot":i,"servings":100,"ingredients":[{"key":"rice","q":5}],"sources":{"fr":"---\ntitle: Riz\nservings: 100\nrecipe_id: REC-001\nlanguage: fr\n---\n\nCuire @Riz{5%kg}.","es":"---\ntitle: Arroz\nservings: 100\nrecipe_id: REC-001\nlanguage: es\n---\n\nCocer @Arroz{5%kg}."}} for i in range(20)]}
             publish={"request_id":"publish-test","expected":0,"expected_stock":0,"plan":plan}
             result=store.command("publish",publish,ACTOR)
             self.assertEqual(store.command("publish",publish,ACTOR),result)
