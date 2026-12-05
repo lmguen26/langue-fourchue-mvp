@@ -124,6 +124,12 @@ def handler(store,token,secure=False):
                 with closing(store.connect()) as db:
                     rows=[dict(zip(("id","username","role","active"),r)) for r in db.execute("SELECT id,username,role,active FROM users ORDER BY username")]
                 return self.reply(200,rows)
+            if path=="/api/stock":
+                p=self.principal()
+                if not p: return self.reply(401,{"error":"Access denied"})
+                if p["role"] not in ("manager","chef"): return self.reply(403,{"error":"Permission denied"})
+                row=store.read().get("lf-v07-stock")
+                return self.reply(200,row or {"value":"{\"moves\":[],\"orders\":[],\"plans\":{}}","revision":0})
             if path=="/api/kitchen":
                 p=self.principal()
                 if not p: return self.reply(401,{"error":"Access denied"})
@@ -145,8 +151,8 @@ def handler(store,token,secure=False):
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
-            if path=="/": path="/index.html"
-            if path not in ("/index.html","/catalog-editor.js") and not re.fullmatch(r"/cookbook/(fr|es)/REC-[A-Za-z0-9-]+\.cook",path):
+            if path=="/": path="/operations.html" if token is None else "/index.html"
+            if path not in ("/index.html","/catalog-editor.js","/operations.html","/operations-ui.js") and not re.fullmatch(r"/cookbook/(fr|es)/REC-[A-Za-z0-9-]+\.cook",path):
                 return self.reply(404,{"error":"Not found"})
             target=(ROOT/path.lstrip("/")).resolve()
             if not target.is_relative_to(ROOT) or not target.is_file(): return self.reply(404,{"error":"Not found"})
@@ -205,7 +211,7 @@ def handler(store,token,secure=False):
                 rev=store.write(data["key"],data["value"],data["expected"])
                 return self.reply(409 if rev is None else 200,{"error":"Revision conflict; reload" } if rev is None else {"revision":rev})
             except transactions.Conflict as exc: return self.reply(409,{"error":str(exc)})
-            except (ValueError,KeyError,TypeError): return self.reply(400,{"error":"Invalid payload"})
+            except (ValueError,KeyError,TypeError,AttributeError,IndexError): return self.reply(400,{"error":"Invalid payload"})
             except sqlite3.IntegrityError: return self.reply(409,{"error":"Constraint conflict"})
             except sqlite3.Error: return self.reply(503,{"error":"Database unavailable"})
     return Handler
