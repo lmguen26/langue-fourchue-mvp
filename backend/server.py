@@ -1,4 +1,4 @@
-"""LF 0.9.7: trusted local pilot, Python 3.10+, no dependencies."""
+"""LF 0.9.8: trusted local pilot, Python 3.10+, no dependencies."""
 import argparse, json, os, sqlite3, hmac, secrets, ssl, re
 from pathlib import Path
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from contextlib import closing
 from state_validation import validate
 from recipe_versions import initialize, archive_plan
+from operations import receipt
 
 ROOT = Path(__file__).resolve().parent.parent
 KEYS = {"lf-demo-prices-v04", "lf-v05-rules", "lf-v06-kitchen", "lf-v07-stock", "lf-v08-simulations", "lf-v092-catalog"}
@@ -55,6 +56,22 @@ class Store:
                 db.execute("INSERT INTO state_audit(key,revision) VALUES(?,?)",(key,rev))
                 revisions[key]=rev
             return revisions
+    def receive(self, data):
+        key="lf-v07-stock"
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT value,revision FROM state WHERE key=?",(key,)).fetchone()
+            if not row: raise ValueError("Initialize stock first")
+            stock=json.loads(row[0])
+            changed=receipt(stock,data["order_id"],data["amount"],data["close"],data["request_id"])
+            if not changed: return {"value":row[0],"revision":row[1]}
+            if type(data["expected"]) is not int or data["expected"]!=row[1]: return None
+            value=json.dumps(stock,ensure_ascii=False,allow_nan=False)
+            validate(key,value)
+            rev=row[1]+1
+            db.execute("UPDATE state SET value=?,revision=? WHERE key=?",(value,rev,key))
+            db.execute("INSERT INTO state_audit(key,revision) VALUES(?,?)",(key,rev))
+            return {"value":value,"revision":rev}
     def backup(self,destination):
         with closing(self.connect()) as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
@@ -76,7 +93,7 @@ def handler(store,token,secure=False):
             return hmac.compare_digest(self.headers.get("Authorization","").encode(),("Bearer "+token).encode())
         def do_GET(self):
             path=urlsplit(self.path).path
-            if path=="/api/health": return self.reply(200,{"version":"0.9.7","mode":"sqlite"})
+            if path=="/api/health": return self.reply(200,{"version":"0.9.8","mode":"sqlite"})
             if path=="/api/state":
                 if not self.authorized(): return self.reply(401,{"error":"Access denied"})
                 return self.reply(200,store.read())
@@ -90,7 +107,7 @@ def handler(store,token,secure=False):
         def do_HEAD(self): self.reply(405,{"error":"Not supported"})
         def do_POST(self):
             path=urlsplit(self.path).path
-            if path not in ("/api/state","/api/state/batch"): return self.reply(404,{"error":"Not found"})
+            if path not in ("/api/state","/api/state/batch","/api/receipts"): return self.reply(404,{"error":"Not found"})
             if not self.authorized(): return self.reply(401,{"error":"Access denied"})
             origin=self.headers.get("Origin")
             if origin and origin!=("https://" if secure else "http://")+self.headers.get("Host",""): return self.reply(403,{"error":"Origin denied"})
@@ -98,6 +115,9 @@ def handler(store,token,secure=False):
                 n=int(self.headers.get("Content-Length","0"))
                 if not 0<n<=MAX_BODY: return self.reply(413,{"error":"Size limit"})
                 data=json.loads(self.rfile.read(n))
+                if path=="/api/receipts":
+                    result=store.receive(data)
+                    return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else result)
                 if path=="/api/state/batch":
                     result=store.write_many(data["changes"])
                     return self.reply(409 if result is None else 200,{"error":"Revision conflict; reload"} if result is None else {"revisions":result})
@@ -136,7 +156,7 @@ def main():
         ctx.minimum_version=ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(a.tls_cert,a.tls_key)
         httpd.socket=ctx.wrap_socket(httpd.socket,server_side=True)
-    print(f"LF 0.9.7: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
+    print(f"LF 0.9.8: {'https' if secure else 'http'}://{a.host}:{a.port}",flush=True)
     print("Pilot only; shared credential, no individual roles.",flush=True)
     try: httpd.serve_forever()
     finally: httpd.server_close()
