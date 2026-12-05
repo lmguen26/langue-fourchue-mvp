@@ -57,7 +57,7 @@ function port(){
   await createUser("ci-cook","cook");
   await field("prices").setInputFiles({name:"prices.csv",mimeType:"text/csv",buffer:Buffer.from("date;supplier;ingredient_id;pack_kg;pack_price_cad\n2026-12-01;A;rice;10;12\n2026-12-01;B;rice;25;32\n")});
   await step("importPrices","Prix importés");
-  const plan={id:"ci-plan",portions:100,items:Array.from({length:20},(_,i)=>({slot:i,id:"REC-001",fr:"Riz",es:"Arroz",servings:100,ingredients:[{key:"rice",q:5}],steps:{fr:["Cuire"],es:["Cocer"]},sources:{fr:"Cuire @rice{5%kg}",es:"Cocer @rice{5%kg}"}}))};
+  const plan={id:"ci-plan",portions:100,items:Array.from({length:20},(_,i)=>({slot:i,id:"REC-001",fr:"Riz",es:"Arroz",servings:100,ingredients:[{key:"rice",q:5}],steps:{fr:["Cuire"],es:["Cocer"]},sources:{fr:"---\ntitle: Riz\nservings: 100\nrecipe_id: REC-001\nlanguage: fr\n---\n\nCuire @Riz{5%kg}.",es:"---\ntitle: Arroz\nservings: 100\nrecipe_id: REC-001\nlanguage: es\n---\n\nCocer @Arroz{5%kg}."}}))};
   await field("planFile").setInputFiles({name:"plan.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(plan))});
   await step("publish");await waitText("planInfo","ci-plan");
   await logout();await login("ci-chef");
